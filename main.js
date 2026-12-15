@@ -124,8 +124,8 @@ const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远�
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
 const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '左下 ← / → 移动 · 右下 跳 / 冲刺 / 近战 / 远程 / 举盾 / 换刀 · 点技能槽 1~9 直接施放 · 自动瞄准（有键盘时 A/D/空格/Shift/Q/数字 照样能用）';
-const HINT_IPAD_EN = 'Bottom-left ← / → to move · bottom-right Jump / Dash / Melee / Shoot / Shield / Swap · tap a skill slot 1~9 to cast · auto-aim (keyboard A/D/Space/Shift/Q/1~9 still work)';
+const HINT_IPAD = '左下 ← / → 移动 · 右下 跳 / 冲刺 / 近战 / 远程 / 举盾 / 换刀 · 点战场一下＝朝那挥刀，按住＝朝那连射 · 点技能槽 1~9 施放';
+const HINT_IPAD_EN = 'Bottom-left ← / → move · bottom-right Jump / Dash / Melee / Shoot / Shield / Swap · tap the battlefield to slash that way, hold to keep shooting that way · tap a skill slot 1~9 to cast';
 function syncHint() {
   const el = document.getElementById('hud');
   if (!el) return;
@@ -1583,6 +1583,9 @@ function setCd(i) { player.cd[i] = SKILLS[i].cdMax * CH().cd; }
 // ── 瞄准 ────────────────────────────────────────────────────────
 // iPad 模式自动瞄准：找「最近 + 同一高度」的敌人；没目标就朝面朝方向（不用鼠标也能打）
 const autoAim = { x: 0, y: 0, has: false };
+// iPad 手动瞄准：手指按住战场任意位置 —— 点一下朝那挥刀，长按朝那连射（优先于自动瞄准）
+const touchAim = { x: 0, y: 0, has: false, t0: 0, id: null };
+const TOUCH_TAP_MS = 220;
 function autoAimUpdate() {
   if (!ipadMode() || selecting) { autoAim.has = false; return; }
   const px = player.x, py = player.y - 52;
@@ -1601,13 +1604,15 @@ function autoAimUpdate() {
 function aimAngle(actor = player) {
   const px = actor.x - camera.x, py = actor.y - 52 - camera.y;
   if (actor === player && ipadMode()) {
+    if (touchAim.has) return Math.atan2(touchAim.y - (actor.y - 52), touchAim.x - actor.x);   // 手指点的方向优先
     if (autoAim.has) return Math.atan2(autoAim.y - camera.y - py, autoAim.x - camera.x - px);
     return player.face >= 0 ? 0 : Math.PI;                   // 没目标：朝面朝方向平挥
   }
   return Math.atan2(mouse.y - py, mouse.x - px);
 }
 function aimWorld() {
-  if (ipadMode()) {                                          // 指向型技能：落到自动瞄准的目标上
+  if (ipadMode()) {                                          // 指向型技能：手指点哪就落哪
+    if (touchAim.has) return { x: touchAim.x, y: touchAim.y };
     if (autoAim.has) return { x: autoAim.x, y: autoAim.y };
     return { x: player.x + (player.face >= 0 ? 200 : -200), y: player.y - 52 };
   }
@@ -2874,6 +2879,11 @@ function update(dt) {
     else if (held('KeyQ') && settings.order[player.slot] === 0 && !p.shellUp) { castSelected(); handAct = .5; }  // 按住 Q：灵矢连射
     mouse.clicked = false;
     if ((mouse.down || vMelee) && !mouse.right && !p.shellUp && p.lockT <= 0) meleeAttack();      // 左键 / 触控近战键：近战（举盾时不砍）
+    // iPad 战场手势：手指按住超过 220ms 就朝手指方向连射（灵矢），松开停火
+    if (touchAim.has && fieldPts.size && !p.shellUp && p.lockT <= 0
+        && performance.now() - touchAim.t0 > TOUCH_TAP_MS && p.rCD <= 0) {
+      castBolt(); handAct = .5;
+    }
     if (mouse.fireR) { mouse.fireR = false; if (!p.shellUp) castSelected(); }
     combatArt.tick(dt);  // 松开右键：发远程
     // 闪避：Shift（左右都行）/ 中键，带 0.18s 输入缓冲，冷却刚结束也能吃上
@@ -5924,6 +5934,18 @@ function drawFx() {
   ctx.moveTo(mouse.x, mouse.y - 14); ctx.lineTo(mouse.x, mouse.y - 5);
   ctx.moveTo(mouse.x, mouse.y + 5); ctx.lineTo(mouse.x, mouse.y + 14);
   ctx.stroke();
+  } else if (touchAim.has) {
+    // iPad：手指按在战场上 —— 从人身上拉一条虚线到手指位置，末端一个圈（这就是这一刀/这一串子弹的方向）
+    ctx.strokeStyle = 'rgba(150,215,255,.34)'; ctx.lineWidth = 1.2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(player.x - camera.x, player.y - camera.y - 52);
+    ctx.lineTo(touchAim.x - camera.x, touchAim.y - camera.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(200,240,255,.85)'; ctx.lineWidth = 1.6;
+    const rr = 11 + Math.sin(performance.now() * .01) * 2;
+    ctx.beginPath(); ctx.arc(touchAim.x - camera.x, touchAim.y - camera.y, rr, 0, TAU); ctx.stroke();
   } else if (autoAim.has) {
     // iPad：没有准星，只给自动瞄准的目标套一个很淡的方框，让你知道这一下会打谁
     ctx.strokeStyle = 'rgba(160,225,255,.5)'; ctx.lineWidth = 1.4;
@@ -6304,7 +6326,8 @@ function drawHUD() {
       if (a2 > 0) {
         ctx.globalAlpha = a2;
         ctx.fillStyle = 'rgba(180,205,235,.7)'; ctx.font = '12px "Microsoft YaHei"';
-        ctx.fillText(run.phase === 'dead' ? 'Enter 重来 · C 换角色' : 'Enter 再来一遍 · C 换角色', VW / 2, VH / 2 + 54 + rise);
+        ctx.fillText(ipadMode() ? T('点一下画面重来', 'Tap anywhere to retry')
+          : (run.phase === 'dead' ? 'Enter 重来 · C 换角色' : 'Enter 再来一遍 · C 换角色'), VW / 2, VH / 2 + 54 + rise);
       }
       ctx.globalAlpha = 1;
     }
@@ -6894,6 +6917,7 @@ const TOUCH_BTNS = [
 const QUICK_N = 3;                                   // 常用技能 1/2/3：放大快捷按钮
 function quickRect(i) { return { x: VW - 352 + i * 60, y: 474, w: 56, h: 56 }; }
 const touchPts = new Map();     // pointerId -> 按钮（一个指针按一个键，互不干扰）
+const fieldPts = new Map();     // pointerId -> 战场上的手指（点=挥刀 / 按住=连射）
 const touchLit = {};            // id -> 高亮剩余时间（点一下就亮一下）
 function touchAt(x, y) {
   if (!ipadMode()) return null;
@@ -6929,10 +6953,18 @@ function touchDown(b) {
 }
 function touchUp(b) {
   if (!b) return;
+  if ([...touchPts.values()].some(other => other.id === b.id)) return;
   if (b.melee) { vMelee = false; return; }
   if (b.hold && b.key) vkeys.delete(b.key);
 }
 function touchRelease(ev) {
+  const fp = fieldPts.get(ev.pointerId);
+  if (fp) {                                    // 战场上抬起手指：短按 = 朝那挥一刀；长按 = 停火
+    fieldPts.delete(ev.pointerId);
+    if (touchAim.id === ev.pointerId) touchAim.has = false;
+    if (performance.now() - fp.t0 < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) meleeAttack();
+    return;
+  }
   const b = touchPts.get(ev.pointerId);
   if (!b) return;
   touchPts.delete(ev.pointerId);
@@ -6945,7 +6977,9 @@ cvs.addEventListener('pointerdown', ev => {
   }
   if (!ipadMode()) return;                      // PC 模式：这里完全不管，鼠标手感照旧
   if (ev.pointerType === 'mouse') return;
+  ev.preventDefault();
   const p = toLogical(ev);
+  if (settingsOpen || window.hubMageActive) { mouse.x=p.x; mouse.y=p.y; mouse.clicked=true; return; }
   if (selecting) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }   // 选人界面：点卡片/按钮
   if (tut.card) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }    // 引导卡开着：只当 UI 点击（别顺手按下虚拟键）
   const b = touchAt(p.x, p.y);
@@ -6963,9 +6997,35 @@ cvs.addEventListener('pointerdown', ev => {
     touchLit['slot' + s] = .2;
     return;
   }
-  // 其它区域：当成一次鼠标点击，交给 UI（齿轮 / 设置面板 / 选人卡片）
-  mouse.x = p.x; mouse.y = p.y; mouse.clicked = true;
+  // 其它区域：点是「朝那挥一刀」，按住不放是「朝那连射」
+  if (gearHit(p.x, p.y) || langHit(p.x, p.y)) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }  // 右上角齿轮/语言：纯 UI 点击
+  if (run.phase === 'dead' || run.phase === 'win') {    // 没有键盘也要能重开：点一下画面 = Enter
+    pressed.add('Enter');
+    return;
+  }
+  ev.preventDefault();
+  fieldPts.set(ev.pointerId, { t0: performance.now(), x: p.x, y: p.y });
+  touchAim.has = true; touchAim.id = ev.pointerId; touchAim.t0 = performance.now();
+  touchAim.x = p.x + camera.x; touchAim.y = p.y + camera.y;
+  try { cvs.setPointerCapture(ev.pointerId); } catch (e) { }
+  return;
 });
+// 按住在战场上滑动：改方向（朝手指指的那边打）
+cvs.addEventListener('pointermove', ev => {
+  if (!ipadMode()) return;
+  const fp = fieldPts.get(ev.pointerId);
+  if (!fp) return;
+  const p = toLogical(ev);
+  fp.x = p.x; fp.y = p.y;
+  touchAim.x = p.x + camera.x; touchAim.y = p.y + camera.y;
+});
+function clearTouchInput() {
+  touchPts.clear(); fieldPts.clear(); touchAim.has = false; touchAim.id = null;
+  vkeys.clear(); vpressed.clear(); vMelee=false;
+}
+addEventListener('blur', clearTouchInput);
+document.addEventListener('visibilitychange', () => { if(document.hidden) clearTouchInput(); });
+cvs.addEventListener('lostpointercapture', touchRelease);
 cvs.addEventListener('pointerup', touchRelease);
 cvs.addEventListener('pointercancel', touchRelease);
 cvs.addEventListener('pointerleave', touchRelease);
@@ -7023,7 +7083,7 @@ const STEP = 1 / 120;
 function loop(now) {
   perkOnLoad();   // 首帧才做「读档后按加成重算血上限」，避开初始化期 CH()/CHARACTERS 的 TDZ
   const dt = Math.min(.06, (now - last) / 1000); last = now;
-  acc += dt;
+  acc += dt * (ipadMode() ? 0.85 : 1);
   while (acc >= STEP) { update(STEP); acc -= STEP; }
   render();
   requestAnimationFrame(loop);
@@ -7047,6 +7107,9 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   quickBtns: () => [0, 1, 2].map(i => quickRect(i)),
   touchAt: (x, y) => { const b = touchAt(x, y); return b ? b.id : null; },
   get autoAim() { return { has: autoAim.has, x: Math.round(autoAim.x), y: Math.round(autoAim.y) }; },
+  hurtPlayer: (d, srcX) => hurtPlayer(d, srcX),
+  get phase() { return run.phase; },
+  get touchAim() { return { has: touchAim.has, x: Math.round(touchAim.x), y: Math.round(touchAim.y) }; },
   get aimAng() { return aimAngle(); },
   setSettings: o => { Object.assign(settings, o); saveSettings(); syncHint(); },
   toggleSettings: () => { settingsOpen = !settingsOpen; },
