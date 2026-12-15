@@ -1978,7 +1978,9 @@ function meleeAttack() {
   if (player.atkCD > 0) return;
   const m = meleeOf(meleeIdx);
   const stage = Math.min(meleeStage, m.dmg.length - 1);
-  const dmg = Math.max(1, Math.round(m.dmg[stage] * .78 * perkK()));   // 近战整体降 22%；学招成长叠加（砍 Boss 再叠 0.72）
+  const big = stage === m.dmg.length - 1;
+  // 硬上限：任何一段（含终结段）单次近战伤害不超过 50；成长再高也压不住这条线
+  const dmg = Math.max(1, Math.min(50, Math.round(m.dmg[stage] * .78 * perkK())));
   const push = m.push[stage];
   const ang = aimAngle();
   const cx = player.x, cy = player.y - 52;
@@ -1986,7 +1988,6 @@ function meleeAttack() {
   combatArt.slash();
   player.atkCD = m.cd[stage] * CH().cd;
   meleeStage = (meleeStage + 1) % m.dmg.length; meleeT = .75;
-  const big = stage === m.dmg.length - 1;
   const rgb = m.color;
   const rch = m.reach * bsRangeK();                 // 原始 reach；Boss 技「铁誓」×2 照样把弧、判定、前冲一起放大
   arcFx(cx, cy, ang, rch * (big ? 1.15 : 1), m.arc, { c: rgb, w: big ? 30 : 18, life: big ? .26 : .18 });
@@ -2233,9 +2234,9 @@ function castMeteor() {
   const w = aimWorld();
   const tx = clamp(w.x, 60, ARENA.w - 60);
   const ty = topNear(tx, w.y);
-  const dur = .46;
-  // 斜着擦进来的入射角：从左上很远的天空砸下来，不是垂直掉下来
-  const sx = tx - 620, sy = -300;
+  const dur = .52;
+  // 斜着擦进来的入射角：从左上方的天空斜着压下来，起点放近一点，才能看见它在天上划一段
+  const sx = tx - 520, sy = -270;
   const ang = Math.atan2(ty - sy, tx - sx);
   // 施法：抬手向天，天顶先撕开一道橙光（落点范围交给"烧红的地面 + 火苗 + 烟"去表示，不画圈）
   castFlare(player.x, player.y - 96, -Math.PI / 2, '255,150,80', 2.4);
@@ -2249,7 +2250,8 @@ function castMeteor() {
     pendingFx.push({ t: i * .026, fn: () => {
       const k = i / 16, x = sx + (tx - sx) * k, y = sy + (ty - sy) * k;
       kick(x, y, 4, { c: i % 2 ? '#ff8a3d' : '#ffd08a', sp0: 60, sp1: 260, grav: -30, l0: .25, l1: .7 });
-      ringFx(x, y, 30, '255,150,80', .22, 2.4);
+      // 沿入射线的余辉：一团软光，不要小圆环（圆环在深色背景上会像一串粉色气泡）
+      parts.push({ x, y, vx: 0, vy: -18, t: 0, life: .24, r: 14, c: '255,168,86', grav: -20, drag: .9, bloom: true });
     } });
   }
   // 落地：全屏白闪 + 三层火球 + 范围用烟/火/火花铺满 + 二段爆 + 范围内重击 + 点火
@@ -3673,7 +3675,7 @@ function update(dt) {
   }
   for (let i = meteors.length - 1; i >= 0; i--) {
     const m = meteors[i]; m.t += dt;
-    const k = Math.min(1, m.t / m.dur), e2 = Math.pow(k, 1.35);
+    const k = Math.min(1, m.t / m.dur), e2 = Math.pow(k, 1.1);
     m.x = m.sx + (m.tx - m.sx) * e2; m.y = m.sy + (m.ty - m.sy) * e2;
     // 陨石本体：按时间定量喷 —— 火团、碎火、岩浆滴、浓烟一起，比帧率稳定也更密
     const vx0 = Math.cos(m.ang), vy0 = Math.sin(m.ang);
@@ -5518,7 +5520,7 @@ function drawFx() {
       const ring = i % 2 ? .58 : .95;
       const rnd = Math.abs(Math.sin(i * 12.9898)) * .5 + Math.abs(Math.sin(i * 7.13)) * .5;
       const hx = f.x + Math.sin(ph * .7 + i * 2.3) * f.r * ring * .55 + ((i % 5) - 2) * f.r * .11;
-      const hh = (16 + Math.abs(Math.sin(ph * 1.1 + i)) * (46 + rnd * 78) + rnd * 26) * (fa * .9 + .22);
+      const hh = (14 + Math.abs(Math.sin(ph * 1.1 + i)) * (40 + rnd * 66) + rnd * 22) * (fa * .9 + .22);
       const wt = (8 + rnd * 14) * FXS;
       const px2 = hx - camera.x, py2 = f.y - camera.y + 4;
       drawFlame(px2, py2, hh * FXS, wt, ph, fa * (.6 + rnd * .3), Math.sin(ph * .9 + i * 2) * wt * 1.25);
@@ -5567,7 +5569,7 @@ function drawFx() {
       const a = i / nB * TAU + mm.t * .35 + Math.sin(i * 3.1) * .12;
       const bx = mx + Math.cos(a) * mr * .95 * spread + Math.sin(i * 2.2) * 8;
       const by = my + Math.sin(a) * mr * .32 * spread + Math.cos(i * 1.7) * 5;
-      const hh = (14 + Math.abs(Math.sin(mm.t * 13 + i * 2.1)) * (14 + mk * 34) + (i % 3) * 6) * FXS;
+      const hh = (12 + Math.abs(Math.sin(mm.t * 13 + i * 2.1)) * (12 + mk * 24) + (i % 3) * 5) * FXS;
       const wt = (11 + (i % 3) * 7) * FXS;
       drawFlame(bx, by, hh, wt, mm.t * 5 + i * 1.7, .42 + mk * .3, Math.sin(mm.t * 7 + i * 2.4) * wt * 1.1);
     }
@@ -5585,8 +5587,8 @@ function drawFx() {
       const jw = Math.sin(st.t * 9 + i * 2.1) * 18 * FXS * d;
       const x = sx1 + bx0 * tail * d - sa * jw;
       const y = sy1 + by0 * tail * d + ca * jw;
-      const r = (26 + d * 78) * FXS;
-      drawBlob(sprSmoke(), x, y, r, r * .9, 0, (1 - d) * .62 + .14, false);
+      const r = (30 + d * 88) * FXS;
+      drawBlob(sprSmoke(), x, y, r, r * .9, 0, (1 - d) * .72 + .2, false);
     }
     // ①b 尾上甩出去的熔岩碎块：几片自己转的小三角，把烟尾"打毛"
     for (let i = 0; i < 9; i++) {
@@ -5601,8 +5603,14 @@ function drawFx() {
       ctx.strokeStyle = `rgba(255,${120 + i * 8},60,${.5 * (1 - ph)})`; ctx.lineWidth = 1.2 * FXS; ctx.stroke();
       ctx.restore();
     }
-    // ② 尾焰：沿入射方向拉长的红色辉光，把一串火团连成一条带
-    drawBlob(sprFireRed(), sx1 + bx0 * tail * .26, sy1 + by0 * tail * .26, tail * .5, sr * 2.6, st.ang, .6, true);
+    // ② 尾焰：分 5 段一路往尾巴拽出去的红色辉光，越远越窄越淡，把整条轨迹连成一道火尾
+    for (let i = 0; i < 5; i++) {
+      const d0 = .06 + i * .19;                 // 段位置：0.06 → 0.82
+      const wRatio = 1.05 - i * .17;            // 越往后越细
+      const al = (.62 - i * .09);
+      drawBlob(sprFireRed(), sx1 + bx0 * tail * d0, sy1 + by0 * tail * d0,
+        tail * .34 * wRatio, sr * (2.4 - i * .3), st.ang, al, true);
+    }
     // ③ 火焰粒子带：50 颗沿尾巴递减的火团，密度够就自己连成一条火带
     //    （靠近岩核压暗，别把石头糊成一颗光球；外面几颗用偏红的贴图，避免叠在暗蓝背景上泛粉）
     for (let i = 0; i < 50; i++) {
@@ -5610,7 +5618,7 @@ function drawFx() {
       const wob = Math.sin(st.t * 20 + i * 1.9) * sr * .62 * d;
       const x = sx1 + bx0 * tail * d - sa * wob;
       const y = sy1 + by0 * tail * d + ca * wob;
-      const r = sr * (1.55 - d * 1.3) * (1 + Math.sin(st.t * 26 + i) * .18);
+      const r = sr * (1.8 - d * 1.45) * (1 + Math.sin(st.t * 26 + i) * .18);
       const al = Math.pow(1 - d, 1.15) * .46 * (1 + Math.sin(st.t * 22 + i * 2.3) * .22);
       drawBlob(d < .1 ? sprFireMid() : sprFireRed(), x, y, r, r * .82, st.ang, al * (d < .1 ? .5 : 1), true);
     }
@@ -5619,8 +5627,8 @@ function drawFx() {
       const a = i / 16 * TAU + st.t * 5 + Math.sin(i * 2.7) * .22;
       const rr = sr * (1.0 + Math.sin(st.t * 17 + i * 3.1) * .2);
       const x = sx1 + Math.cos(a) * rr, y = sy1 + Math.sin(a) * rr * .95;
-      const r = sr * (.4 + Math.abs(Math.sin(st.t * 21 + i)) * .36);
-      drawBlob(i % 3 === 0 ? sprFireHot() : sprFireMid(), x, y, r, r, 0, .72, true);
+      const r = sr * (.34 + Math.abs(Math.sin(st.t * 21 + i)) * .3);
+      drawBlob(i % 3 === 0 ? sprFireHot() : sprFireMid(), x, y, r, r, 0, .5, true);
     }
     // ⑤ 摩擦火星：一串被风扯出来的短线，越远越细
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -7039,7 +7047,7 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   clearBossSkills: () => { player.bs = []; bsSave(); return true; },
   get bsDmgK() { return bsDmgK(); },
   // 下一刀近战实际会打的数（含 0.78 与 perkK，Boss 再叠 0.72 另算）——验收脚本用它证明成长曲线
-  get meleeDmg() { const m = meleeOf(meleeIdx); return Math.max(1, Math.round(m.dmg[0] * .78 * perkK())); },
+  get meleeDmg() { const m = meleeOf(meleeIdx); return Math.min(50, Math.max(1, Math.round(m.dmg[0] * .78 * perkK()))); },
   get bsRangeK() { return bsRangeK(); },
   CHAR: () => CH().name, select: i => { selIdx = clamp(i | 0, 0, CHARACTERS.length - 1); return selIdx; },
   start: () => { ensureStartedSkipTut(); return { level: run.level, char: CH().name }; },
