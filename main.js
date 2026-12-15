@@ -91,10 +91,14 @@ if (!['top', 'topR', 'bot', 'botR'].includes(settings.hud)) settings.hud = 'top'
 if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'en';   // 默认英文（itch.io 版），玩家切成中文后会被 localStorage 记住
 if (!['easy', 'std', 'hard'].includes(settings.diff)) settings.diff = 'std';
 // ── 设备操作模式：PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）───────
-// 默认自动判定：有触屏（maxTouchPoints>1）且 UA 像 iPad/Mac/iPhone → iPad，否则 PC
+// 默认自动判定：iPad / 手机 / 任何「粗指针（手指）」设备 → iPad 触控模式，否则 PC
 function detectCtrl() {
   try {
-    if (navigator.maxTouchPoints > 1 && /iPad|Macintosh|iPhone/.test(navigator.userAgent || '')) return 'ipad';
+    const ua = navigator.userAgent || '';
+    const ios = /iPad|iPhone|iPod|Macintosh/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (navigator.maxTouchPoints > 0 && ios) return 'ipad';
+    if (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return 'ipad';
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0) return 'ipad';
   } catch (e) { }
   return 'pc';
 }
@@ -120,8 +124,8 @@ const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远�
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
 const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '左下 ← / → 移动 · 右下 跳 / 冲刺 / 近战 / 远程 · 点技能槽 1~9 直接施放 · 自动瞄准（有键盘时 A/D/空格/Shift/Q/数字 照样能用）';
-const HINT_IPAD_EN = 'Bottom-left ← / → to move · bottom-right Jump / Dash / Melee / Shoot · tap a skill slot 1~9 to cast · auto-aim (keyboard A/D/Space/Shift/Q/1~9 still work)';
+const HINT_IPAD = '左下 ← / → 移动 · 右下 跳 / 冲刺 / 近战 / 远程 / 举盾 / 换刀 · 点技能槽 1~9 直接施放 · 自动瞄准（有键盘时 A/D/空格/Shift/Q/数字 照样能用）';
+const HINT_IPAD_EN = 'Bottom-left ← / → to move · bottom-right Jump / Dash / Melee / Shoot / Shield / Swap · tap a skill slot 1~9 to cast · auto-aim (keyboard A/D/Space/Shift/Q/1~9 still work)';
 function syncHint() {
   const el = document.getElementById('hud');
   if (!el) return;
@@ -1095,7 +1099,7 @@ function drawSelect() {
   drawGearBtn();          // 选人界面右上角同样有齿轮，点它或按 Esc 开设置
 }
 
-const run = { level: 0, wave: 0, phase: 'intro', t: 0, kills: 0 };
+const run = { level: 0, wave: 0, phase: 'intro', t: 0, kills: 0, bossKills: 0, siegeLogged: false };
 
 function L() { return LEVELS[run.level]; }
 
@@ -1199,7 +1203,7 @@ function gateEntered() {
 }
 
 function enterNextLevel() {
-  if (run.level >= LEVELS.length - 1) { run.phase = 'win'; run.t = 0; return; }
+  if (run.level >= LEVELS.length - 1) { run.phase = 'win'; run.t = 0; onFullClear(); return; }
   run.level++; run.wave = 0; run.phase = 'intro'; run.t = 0;
   player.x = 280; player.y = LEVELS[run.level].plats[0].y; player.vy = 0; player.vx = 0;
   player.dashT = 0;
@@ -1426,12 +1430,29 @@ function spawnPoint(kind, used) {
   return best || { x: Math.max(160, ARENA.w - 220), y: FLOOR, p: plats[0] };
 }
 
+// ── Boss 血量成长 ───────────────────────────────────────────────
+// 本轮每打完一只关底 Boss，后面出场的 Boss 血量 +1/7（打完 7 只正好 ×2）；
+// 整轮通关（最终巨像倒下）后再记一次「轮回」并存盘，之后所有 Boss 再 ×1.5（最多叠 2 段）
+const SIEGE_KEY = 'knight2d.siege';
+let siege = 0;
+try { siege = Math.max(0, Math.min(2, parseInt(localStorage.getItem(SIEGE_KEY) || '0', 10) || 0)); } catch (e) {}
+function saveSiege() { try { localStorage.setItem(SIEGE_KEY, String(siege)); } catch (e) {} }
+function siegeK() { return Math.pow(1.5, siege); }
+function bossHpK() { return (1 + Math.min(7, run.bossKills || 0) / 7) * siegeK(); }
+function onFullClear() {
+  if (run.siegeLogged) return;
+  run.siegeLogged = true;
+  siege = Math.min(2, siege + 1); saveSiege();
+  floatText(player.x, player.y - 130, '轮回 ' + (siege > 0 ? toRoman(siege) : ''), '#ffd166', 28);
+}
+function toRoman(n) { return ['', 'I', 'II', 'III'][n] || String(n); }
+
 function spawnAt(kind, x, y, pid, tune) {
   const d = ENEMY_DEF[kind];
   const isBoss = !!(d.boss || kind === 'boss' || kind === 'boss2');
-  // Boss 血量按设计值，不吃波次加成（否则 1600 会变成 1984，血条刻度对不上）；难度则全体一起缩
+  // Boss 血量按设计值 × 成长倍率，不吃波次加成（否则血条刻度对不上）；难度则全体一起缩
   const k = diffK();
-  const hp = Math.round(d.hp * (isBoss ? 1 : (tune || 1)) * k.ehp);
+  const hp = Math.round(d.hp * (isBoss ? bossHpK() : (tune || 1)) * k.ehp);
   const e = {
     ...d, k: kind, x, y: d.fly ? y - 120 : y, hp, maxhp: hp, vx: 0,
     dmg: typeof d.dmg === 'number' ? d.dmg * k.edmg : d.dmg,
@@ -1527,7 +1548,7 @@ function startWave() {
 function advance() {
   run.wave++;
   if (run.wave >= L().waves.length) {
-    if (run.level >= LEVELS.length - 1) { run.phase = 'win'; return; }
+    if (run.level >= LEVELS.length - 1) { run.phase = 'win'; onFullClear(); return; }
     run.phase = 'clear'; run.t = 0;
   } else { run.phase = 'intro'; run.t = 0; }
 }
@@ -1536,7 +1557,7 @@ function restart() {
   meteorMark = null;
   enemies = []; parts.length = arcs.length = rings.length = bolts.length = blades.length = texts.length = echoes.length = scorches.length = corpses.length = 0;
   hazards.length = 0; pendingFx.length = 0; beams.length = 0; tethers.length = 0;
-  run.level = 0; run.wave = 0; run.phase = 'intro'; run.t = 0; run.kills = 0;
+  run.level = 0; run.wave = 0; run.phase = 'intro'; run.t = 0; run.kills = 0; run.bossKills = 0; run.siegeLogged = false;
   player.maxhp = charMaxHp(); player.hp = player.maxhp; player.hpT = 0; player.hpOld = 1;
   player.x = 300; player.y = LEVELS[0].plats[0].y; player.vy = 0; player.vx = 0; player.grounded = true;
   player.jumpT = 0; player.cutDone = true; player.dashT = 0; player.dashCD = 0;
@@ -1661,6 +1682,7 @@ function damageEnemy(e, dmg, kx, crit, headOk, final) {
     killFx(e);
     dropLoot(e);                                   // 掉金币/水晶/钻石
     if (e.boss) {                                  // 每关 Boss 阵亡 → 掉一颗爱心（吃到全血回满）
+      run.bossKills = Math.min(8, (run.bossKills || 0) + 1);   // 后面的 Boss 更肉（每只 +1/7）
       picks.push({ x: e.x, y: e.y - e.h * .55, vx: rand(-40, 40), vy: -260, t: 0, mag: false, k: 'heart' });
       ringFx(e.x, e.y - e.h * .5, 120, '255,130,180', .5, 6);
       bsLearn(e.k);                                // 打赢关底 → 学它的招
@@ -6865,6 +6887,9 @@ const TOUCH_BTNS = [
   { id: 'dash', x: VW - 92, y: 402, w: 74, h: 62, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false },
   { id: 'melee', x: VW - 174, y: 468, w: 74, h: 62, label: '近战', labelEn: 'MELEE', melee: true },
   { id: 'shoot', x: VW - 92, y: 468, w: 74, h: 62, label: '远程', labelEn: 'SHOOT', key: 'KeyQ', hold: false },
+  // 没有键盘/鼠标也要能举盾、能换武器：盾按住 = F，换刀 = 滚轮
+  { id: 'shield', x: VW - 174, y: 330, w: 74, h: 62, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true },
+  { id: 'swap', x: VW - 92, y: 330, w: 74, h: 62, label: '换刀', labelEn: 'SWAP', swapMelee: true },
 ];
 const QUICK_N = 3;                                   // 常用技能 1/2/3：放大快捷按钮
 function quickRect(i) { return { x: VW - 352 + i * 60, y: 474, w: 56, h: 56 }; }
@@ -6891,6 +6916,11 @@ function skillSlotAt(x, y) {
 function touchDown(b) {
   touchLit[b.id] = .2;
   if (b.quick != null) { selectSlot(b.quick); if (!player.shellUp) castSelected(); handAct = .5; return; }
+  if (b.swapMelee) {                                  // 没有滚轮：点一下换下一把刀
+    meleeIdx = (meleeIdx + 1) % MELEE.length; meleeStage = 0;
+    floatText(player.x, player.y - 70, tr(meleeOf(meleeIdx).name), '#cfe6ff', 15);
+    return;
+  }
   if (b.melee) { vMelee = true; handAct = .5; return; }
   if (b.hold) { vkeys.add(b.key); legAct = .5; return; }
   vpressed.add(b.key);
@@ -6909,6 +6939,10 @@ function touchRelease(ev) {
   touchUp(b);
 }
 cvs.addEventListener('pointerdown', ev => {
+  // 兜底：真手指（粗指针设备）第一次碰到画面，就自动切成 iPad 触控模式 —— 平板上没有键盘也没有鼠标
+  if (!ipadMode() && ev.pointerType !== 'mouse' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    settings.ctrl = 'ipad'; saveSettings(); syncHint();
+  }
   if (!ipadMode()) return;                      // PC 模式：这里完全不管，鼠标手感照旧
   if (ev.pointerType === 'mouse') return;
   const p = toLogical(ev);
@@ -7002,6 +7036,10 @@ function ensureStarted() { if (selecting) beginRun(); }
 // 回归脚本用：默认跳过新手引导，别让一张卡把 play2d / levels8 卡住
 function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSkip(); ensureStarted(); }
 window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, camera,
+  // —— Boss 血量成长（每只关底 +1/7，整轮通关后 ×1.5/轮回，最多 2 段）
+  get siege() { return siege; }, bossHpK: () => bossHpK(), siegeK: () => siegeK(),
+  resetSiege: () => { siege = 0; saveSiege(); return siege; },
+  addSiege: () => { siege = Math.min(2, siege + 1); saveSiege(); return siege; },
   settings, openSettings: () => settingsOpen,
   // —— 设备操作模式（iPad 触控 / PC 鼠标）
   get ctrl() { return settings.ctrl; }, ipad: () => ipadMode(), setCtrl: c => { settings.ctrl = c; saveSettings(); syncHint(); },
@@ -7048,6 +7086,8 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   get bsDmgK() { return bsDmgK(); },
   // 下一刀近战实际会打的数（含 0.78 与 perkK，Boss 再叠 0.72 另算）——验收脚本用它证明成长曲线
   get meleeDmg() { const m = meleeOf(meleeIdx); return Math.min(50, Math.max(1, Math.round(m.dmg[0] * .78 * perkK()))); },
+  get meleeIdx() { return meleeIdx; },
+  get meleeName() { return meleeOf(meleeIdx).name; },
   get bsRangeK() { return bsRangeK(); },
   CHAR: () => CH().name, select: i => { selIdx = clamp(i | 0, 0, CHARACTERS.length - 1); return selIdx; },
   start: () => { ensureStartedSkipTut(); return { level: run.level, char: CH().name }; },
