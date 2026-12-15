@@ -201,7 +201,11 @@ if (settings.ctrl !== 'ipad' && settings.ctrl !== 'pc') settings.ctrl = detectCt
 function ipadMode() { return settings.ctrl === 'ipad'; }
 function ctrlLabel() { return ipadMode() ? 'iPad（触控）' : 'PC（鼠标）'; }
 function ctrlLabelEn() { return ipadMode() ? 'iPad (touch)' : 'PC (mouse)'; }
-function cycleCtrl() { settings.ctrl = ipadMode() ? 'pc' : 'ipad'; syncHint(); }
+function cycleCtrl() {
+  settings.ctrl = ipadMode() ? 'pc' : 'ipad';
+  if (ipadMode()) ipadHintShow();     // 切到 iPad 触控就弹「电脑上更爽」那张卡
+  syncHint();
+}
 function saveSettings() { try { localStorage.setItem('knight2d.settings', JSON.stringify(settings)); } catch (e) { } }
 function assistOn() { return settings.assist !== false; }
 function duoOn() { return settings.duo === true; }
@@ -215,12 +219,12 @@ function shakeLabel() { return settings.shakeLv === 'strong' ? '强' : settings.
 function hudLabel() { return settings.hud === 'topR' ? '顶部·远程上' : settings.hud === 'bot' ? '底部·近战上' : settings.hud === 'botR' ? '底部·远程上' : '顶部·近战上'; }
 function cycleHud() { settings.hud = settings.hud === 'top' ? 'topR' : settings.hud === 'topR' ? 'bot' : settings.hud === 'bot' ? 'botR' : 'top'; }
 function cycleShake() { settings.shakeLv = settings.shakeLv === 'strong' ? 'std' : settings.shakeLv === 'std' ? 'lite' : settings.shakeLv === 'lite' ? 'off' : 'strong'; shake = Math.max(shake, 13); }
-const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远程 · 右键 按住瞄准/滚轮换/松开发射 · F 护盾（举盾挡正面弹） · Shift 闪避 · A/D 移动 · Space/W 跳跃 · Esc 设置';
+const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远程 · 右键 按住瞄准/松开发射 · F 护盾 · Shift 闪避 · A/D 移动 · Space 跳跃 · Esc 设置（iPad 模式：设置 → 操作）';
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
-const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings';
+const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings (iPad mode: Settings → Controls)';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '键全在左下角：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场一下＝朝那挥刀，按住＝朝那连射（右手那边随便点）';
-const HINT_IPAD_EN = 'All keys bottom-left: ←/→ move · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap the battlefield to slash that way, hold to keep firing that way';
+const HINT_IPAD = '键全在左下角：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场＝朝那挥刀，按住＝朝那连射 · 换回电脑：设置 → 操作';
+const HINT_IPAD_EN = 'Keys bottom-left: ←/→ · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap to slash, hold to fire that way · PC: Settings → Controls';
 function syncHint() {
   const el = document.getElementById('hud');
   if (!el) return;
@@ -2863,6 +2867,14 @@ function update(dt) {
   if (mouse.clicked && langHit(mouse.x, mouse.y)) { toggleLang(); mouse.clicked = false; }
   if (tapped('KeyL')) { toggleLang(); pressed.delete('KeyL'); }
   tutTick();                                     // 新手引导：检测这一步的动作（设置面板也要能算一步，所以放在下面 return 之前）
+  // iPad 提示卡开着：先吃点击（Esc 也能关），别让下面的设置面板再抢一次
+  if (IPAD_HINT.on) {
+    if (tapped('Escape')) { ipadHintHide(); pressed.delete('Escape'); }
+    else if (mouse.clicked) ipadHintClick(mouse.x, mouse.y);
+    mouse.clicked = mouse.down = mouse.right = mouse.aiming = mouse.fireR = false;
+    mouse.next = mouse.dash = false; pressed.clear();
+    return;
+  }
   if (settingsOpen) {
     if (mouse.clicked) { settingsClick(mouse.x, mouse.y); mouse.clicked = false; }
     mouse.next = false; mouse.dash = false; mouse.down = false;
@@ -6584,6 +6596,7 @@ function drawLevelPanel() {
 
 
 function settingsClick(x, y) {
+  if (IPAD_HINT.on) { if (ipadHintClick(x, y)) saveSettings(); return; }   // 提示卡开着：只认卡上两个按钮
   if (orderEdit) { orderClick(x, y); return; }
   if (levelPick) { levelPickClick(x, y); return; }
   for (let i = 0; i < SET_ROWS.length; i++) {
@@ -6754,6 +6767,72 @@ function drawTutStepCard() {
   ctx.fillText(T(s.cn, s.en), x + 16, y + 40);
   ctx.fillStyle = 'rgba(176,206,232,.8)'; ctx.font = '11.5px "Microsoft YaHei"';
   ctx.fillText(T(s.hcn, s.hen), x + 16, y + 58, w - 32);
+}
+
+// ── iPad 模式提示卡 ─────────────────────────────────────────
+// 只在「切到 iPad 触控模式」的那一刻弹一次：告诉玩家电脑上更爽，并给一键切回来
+const IPAD_HINT = { on: false, t: 0 };
+function ipadHintShow() { IPAD_HINT.on = true; IPAD_HINT.t = 0; }
+function ipadHintHide() { IPAD_HINT.on = false; }
+function ipadHintRect() {
+  const w = Math.min(660, VW - 48), h = 322;
+  return { x: (VW - w) / 2, y: (VH - h) / 2, w, h };
+}
+function ipadHintBtnRect(i) {
+  const r = ipadHintRect(), bw = (r.w - 68) / 2;
+  return { x: r.x + 34 + i * (bw + 24), y: r.y + r.h - 70, w: bw, h: 46 };
+}
+function ipadHintClick(x, y) {
+  for (let i = 0; i < 2; i++) {
+    const b = ipadHintBtnRect(i);
+    if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
+    if (i === 0) { settings.ctrl = 'pc'; saveSettings(); syncHint(); }   // 切回电脑模式
+    ipadHintHide();
+    return true;
+  }
+  return false;
+}
+function drawIpadHint() {
+  const r = ipadHintRect();
+  ctx.fillStyle = 'rgba(2,5,10,.72)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(10,20,36,.97)'; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = 'rgba(255,206,110,.8)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+  ctx.fillStyle = 'rgba(255,206,110,.14)'; ctx.fillRect(r.x, r.y, r.w, 52);
+  ctx.fillStyle = 'rgba(255,206,110,.6)'; ctx.fillRect(r.x, r.y + 52, r.w, 1);
+  ctx.fillStyle = '#ffe8b6'; ctx.font = '900 21px "Microsoft YaHei"'; ctx.textAlign = 'left';
+  ctx.fillText(T('建议用电脑玩', 'PLAY ON A COMPUTER'), r.x + 30, r.y + 34);
+  ctx.fillStyle = 'rgba(160,205,240,.7)'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'right';
+  ctx.fillText(T('iPad 触控模式', 'iPad TOUCH MODE'), r.x + r.w - 30, r.y + 33);
+  ctx.textAlign = 'left';
+  const lines = settings.lang === 'en'
+    ? ["You just switched to iPad touch mode.",
+       'Same save file — a computer plays much better: the mouse aims where you',
+       'point, keys cast faster, the picture is bigger and nothing drops frames.',
+       'Switch back any time: Esc → Controls → PC.']
+    : ['你刚切到了 iPad 触控模式。',
+       '存档是同一个，但电脑上明显更爽：鼠标指哪打哪，技能键更跟手，',
+       '画面更大、不掉帧。想回到键鼠，随时一键切回。',
+       '位置：Esc → 操作 → PC（就是刚才那一行）。'];
+  ctx.font = '13.5px "Microsoft YaHei"';
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillStyle = i === 1 || i === 2 ? '#d8ecff' : 'rgba(176,206,232,.8)';
+    ctx.fillText(lines[i], r.x + 30, r.y + 86 + i * 24, r.w - 60);
+  }
+  const btns = [[T('切回电脑模式 · Back to PC', 'Back to PC'), true], [T('继续用触控 · Keep touch', 'Keep touch'), false]];
+  for (let k = 0; k < 2; k++) {
+    const b = ipadHintBtnRect(k), acc = btns[k][1];
+    const hv = mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
+    ctx.fillStyle = acc ? (hv ? 'rgba(196,150,74,.95)' : 'rgba(150,110,52,.9)') : (hv ? 'rgba(40,72,110,.85)' : 'rgba(20,36,58,.8)');
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = acc ? 'rgba(255,220,150,.95)' : 'rgba(110,150,195,.55)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
+    ctx.fillStyle = acc ? '#fff6e2' : 'rgba(200,225,245,.85)';
+    ctx.font = acc ? '900 15px "Microsoft YaHei"' : '700 14px "Microsoft YaHei"';
+    ctx.textAlign = 'center';
+    ctx.fillText(btns[k][0], b.x + b.w / 2, b.y + 29, b.w - 16);
+    ctx.textAlign = 'left';
+  }
 }
 function drawTutorial() {
   if (tut.card) { drawTutCard(); return; }
@@ -6958,6 +7037,7 @@ function render() {
     drawSelect();
     if (settingsOpen) drawSettings();    // 选人界面的设置面板（同一个 drawSettings）
     else drawGearBtn();                  // 右上角齿轮：语言按钮右边的设置入口（trial-hub 换掉 drawSelect 时也照样画上）
+    if (IPAD_HINT.on) drawIpadHint();    // 刚切到 iPad 模式：提示电脑上更爽
     drawSplash();                        // 启动动画（标题 + 作者）
     return;
   }
@@ -6994,6 +7074,7 @@ function render() {
   drawTouchControls();   // iPad：左下移动键 + 右下动作键 + 1/2/3 快捷技能
   drawTutorial();        // 新手引导：开局引导卡 / 战斗中的分步小卡
   if (settingsOpen) drawSettings();
+  if (IPAD_HINT.on) drawIpadHint();     // 刚切到 iPad 模式：提示电脑上更爽
   drawSplash();          // 启动动画（标题 + 作者）
 }
 
@@ -7079,12 +7160,13 @@ cvs.addEventListener('pointerdown', ev => {
   if (splash.active) { splashSkip(); ev.preventDefault(); return; }   // 启动动画：点一下跳过
   // 兜底：真手指（粗指针设备）第一次碰到画面，就自动切成 iPad 触控模式 —— 平板上没有键盘也没有鼠标
   if (!ipadMode() && ev.pointerType !== 'mouse' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-    settings.ctrl = 'ipad'; saveSettings(); syncHint();
+    settings.ctrl = 'ipad'; saveSettings(); syncHint(); ipadHintShow();
   }
   if (!ipadMode()) return;                      // PC 模式：这里完全不管，鼠标手感照旧
   if (ev.pointerType === 'mouse') return;
   ev.preventDefault();
   const p = toLogical(ev);
+  if (IPAD_HINT.on) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }   // 提示卡开着：只当卡上的点击
   if (settingsOpen || window.hubMageActive) { mouse.x=p.x; mouse.y=p.y; mouse.clicked=true; return; }
   if (selecting) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }   // 选人界面：点卡片/按钮
   if (tut.card) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }    // 引导卡开着：只当 UI 点击（别顺手按下虚拟键）
@@ -7208,7 +7290,8 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   addSiege: () => { siege = Math.min(2, siege + 1); saveSiege(); return siege; },
   settings, openSettings: () => settingsOpen,
   // —— 设备操作模式（iPad 触控 / PC 鼠标）
-  get ctrl() { return settings.ctrl; }, ipad: () => ipadMode(), setCtrl: c => { settings.ctrl = c; saveSettings(); syncHint(); },
+  get ctrl() { return settings.ctrl; }, ipad: () => ipadMode(), setCtrl: c => { settings.ctrl = c; saveSettings(); syncHint(); if (ipadMode()) ipadHintShow(); },
+  get ipadHint() { return IPAD_HINT.on; }, hideIpadHint: () => ipadHintHide(), ipadHintBtns: () => [0, 1].map(i => ipadHintBtnRect(i)),
   touchBtns: () => TOUCH_BTNS.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
   quickBtns: () => [0, 1, 2].map(i => quickRect(i)),
   touchAt: (x, y) => { const b = touchAt(x, y); return b ? b.id : null; },
