@@ -361,13 +361,23 @@ function drawBlob(img, x, y, rw, rh, rot, alpha, lighter) {
   ctx.drawImage(img, -rw, -rh, rw * 2, rh * 2);
   ctx.restore();
 }
-// 一簇火苗：底宽热、中橙、尖细，三段错开叠出弯的火焰轮廓（比一条三角好看太多）
+// 一簇火苗：底宽热、中橙、尖细，多段错开叠出弯的火焰轮廓（比一条三角好看太多）
+// 每段都带一点高频抖动，火就会"舔"，不会像一摞固定的椭圆
 function drawFlame(x, y, h, w, ph, alpha, sway) {
   const sw = sway === undefined ? Math.sin(ph * 7) * w * .55 : sway;
-  drawBlob(sprFireHot(), x + sw * .12, y - h * .14, w * 1.25, h * .32, 0, alpha * .85, true);
-  drawBlob(sprFireMid(), x + sw * .42, y - h * .4, w * 1.05, h * .3, 0, alpha * .8, true);
-  drawBlob(sprFireMid(), x + sw * .72, y - h * .64, w * .78, h * .26, 0, alpha * .62, true);
-  drawBlob(sprFireRed(), x + sw * .96, y - h * .86, w * .5, h * .2, 0, alpha * .42, true);
+  const jit = (o) => (Math.sin(ph * 11 + o) * .5 + Math.sin(ph * 23.7 + o * 2.3) * .34) * w * .16;
+  // 火根：压扁的一团橙，先铺住地面
+  drawBlob(sprFireMid(), x + sw * .04, y - h * .07, w * 1.1, h * .2, 0, alpha * .95, true);
+  // 白心：只留很小一颗，别糊成一片白纸
+  drawBlob(sprFireHot(), x + sw * .1, y - h * .16, w * .46, h * .2, 0, alpha * .6, true);
+  // 腰：主焰，比根部收三成，往上错半拍
+  drawBlob(sprFireMid(), x + sw * .26 + jit(0), y - h * .36, w * .74, h * .3, 0, alpha * .88, true);
+  // 肩：再收一圈，开始变细
+  drawBlob(sprFireMid(), x + sw * .54 + jit(1), y - h * .58, w * .46, h * .28, 0, alpha * .7, true);
+  // 尖：一条细长的红焰，末梢一晃一晃地收掉
+  drawBlob(sprFireRed(), x + sw * .8 + jit(2), y - h * .8, w * .24, h * .26, 0, alpha * .55, true);
+  // 舌：飘在外面的一小片碎火，让轮廓不是一条平滑的锥子
+  drawBlob(sprFireRed(), x + sw * 1.02 + jit(3), y - h * .96, w * .15, h * .17, 0, alpha * .34, true);
 }
 
 // ── 粒子与特效 ──────────────────────────────────────────────────
@@ -1922,7 +1932,7 @@ function swingHit(e, extraR, mul) {
   pendingFx.push({ t: .09, fn: () => {
     if (e.dead || (run.phase !== 'wave' && run.phase !== 'intro')) return;
     if (Math.abs(player.x - e.x) < reach && Math.abs(player.y - e.y) < 76) {
-      hurtPlayer(dmg);
+      hurtPlayer(dmg, e.x);
     } else {
       floatText(player.x, player.y - 84, '闪开', '#bfe8ff', 14);   // 空挥也给你个反馈：这一下真的躲掉了
     }
@@ -2286,10 +2296,10 @@ function castMeteor() {
     kick(tx, ty, 92, { c: '#ff8f45', sp0: 300, sp1: 1250, grav: 300, l0: .35, l1: 1.5 });
     kick(tx, ty - 30, 40, { c: '#ffe3b0', sp0: 150, sp1: 840, grav: 180, l0: .25, l1: 1.0 });
     // 砸开：外壳裂成一堆带棱的三角石片，里面塞满发光的岩浆块，一起崩出去
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 24; i++) {
       const a = rand(-Math.PI, 0) + (i % 2 ? .35 : -.35), sp = rand(220, 980);
       parts.push({ x: tx + rand(-30, 30), y: ty - rand(0, 60), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(60, 300),
-        t: 0, life: rand(.6, 1.5), r: rand(2.4, 6.5), c: Math.random() < .5 ? '#1b100b' : '#38271f',
+        t: 0, life: rand(.6, 1.5), r: rand(4, 9.5), c: Math.random() < .5 ? '#1b100b' : '#38271f',
         grav: 320, drag: .9, shard: true, rot: rand(0, TAU), spin: rand(-13, 13) });
     }
     for (let i = 0; i < 32; i++) {
@@ -2565,8 +2575,14 @@ function doDash(dir) {
   chroma = Math.max(chroma, .9);
 }
 
-function hurtPlayer(d) {
+function hurtPlayer(d, srcX) {
   if (player.invT > 0) return;
+  // 举盾挡正面来的近战/接触伤害：不扣血，只吃盾值（背后来的照样挨打）
+  if (srcX != null && player.shellUp && player.gLock <= 0 &&
+      (srcX - player.x) * player.face >= -22) {
+    shellCost(3 + d, srcX, player.y - 46, 26);
+    return;
+  }
   d *= diffK().take;                            // 难度：易 -30%，难 +30%
   if (CH().pkey === 'dr') d *= .88;             // 赤誓被动：受到伤害 −12%
   player.hpOld = player.hp / player.maxhp; player.hpT = .5;
@@ -2600,16 +2616,19 @@ function shellBlocks(b) {
   if ((b.x - p.x) * p.face < -22) return false;   // 命中判定在 ±20 内触发，别因为差几像素漏挡
   return Math.abs(b.y - (p.y - 46)) < 84;
 }
-function shellTake(b) {
+function shellTake(b) { shellCost(3 + b.dmg * .4, b.x, b.y, b.r); }
+// 盾值结算：远程弹、近身砍、砸地、火柱都走这一条（x/y 是撞击点，用来出环和火星）
+function shellCost(amount, x, y, r) {
   const p = player, S = CH().skin;
-  p.guard -= (3 + b.dmg * .4) * p.gblockK;
+  p.guard -= amount * p.gblockK;
   p.gDelay = 1.1; p.gHitT = .26;
-  ringFx(b.x, b.y, b.r * 2.2, S.echo, .26, 4);
-  kick(b.x, b.y, 12, { c: 'rgb(' + S.echo + ')', sp0: 70, sp1: 300, grav: 70 });
+  ringFx(x, y, Math.max(30, (r || 0) * 2.2), S.echo, .26, 4);
+  kick(x, y, 12, { c: 'rgb(' + S.echo + ')', sp0: 70, sp1: 300, grav: 70 });
+  floatText(p.x, p.y - 98, T('格 挡', 'BLOCKED'), '#e6f3ff', 15);
   if (p.guard <= 0) {
     p.guard = 0; p.shellUp = false;
     p.gLock = 1.7; p.shellBreakT = .9; p.lockT = .6; p.gDelay = 1.6;
-    floatText(p.x, p.y - 96, '盾 破', '#ff9db0', 18);
+    floatText(p.x, p.y - 96, T('盾 破', 'SHIELD BREAK'), '#ff9db0', 18);
     ringFx(p.x, p.y - 46, 120, '255,200,215', .4, 6);
     kick(p.x, p.y - 46, 26, { c: '#cfeaff', sp0: 120, sp1: 520, grav: 140 });
     impact(2.4); shake = Math.max(shake, 4.4);
@@ -3085,7 +3104,7 @@ function update(dt) {
             if (inLine) {
               const pull = clamp(Math.abs(p.x - e.x) - 70, 0, 150);
               p.x = clamp(p.x - dh * pull, 40, ARENA.w - 40);
-              hurtPlayer(Math.max(3, Math.round(e.dmg * .5)));
+              hurtPlayer(Math.max(3, Math.round(e.dmg * .5)), e.x);
               floatText(p.x, p.y - 96, '钩', '#ffd08a', 17);
               kick(p.x, p.y - 40, 20, { c: '#ffcf8a', dir: dh > 0 ? Math.PI : 0, sp0: 140, sp1: 460, grav: 60 });
             }
@@ -3127,7 +3146,7 @@ function update(dt) {
               boltFx(tx, ty - 380, tx, ty, '255,190,150', 12, .35);
               kick(tx, ty, 46, { c: 'rgb(255,180,130)', sp0: 260, sp1: 860, grav: 260, flat: true });
               shake = Math.max(shake, 12); impact(3.6);
-              if (Math.abs(player.x - tx) < 120 && Math.abs(player.y - ty) < 90) hurtPlayer(Math.round(e.dmg * 1.1));
+              if (Math.abs(player.x - tx) < 120 && Math.abs(player.y - ty) < 90) hurtPlayer(Math.round(e.dmg * 1.1), tx);
             } });
             shake = Math.max(shake, 6);
           } else if (e.decis === 'ring' && sd) {
@@ -3227,7 +3246,7 @@ function update(dt) {
               const want = player.x - e.face * 34;
               const land = topNear(clamp(want, 30, ARENA.w - 30), player.y - 6);
               if (Math.abs(land.y - player.y) < 40) { player.x = land.x; player.y = land.y; player.grounded = true; }
-              hurtPlayer(Math.max(3, Math.round(e.dmg * .5)));
+              hurtPlayer(Math.max(3, Math.round(e.dmg * .5)), e.x);
               floatText(player.x, player.y - 94, '抓', '#ff86a8', 15);
             } });
             kick(gx, e.y - e.h * .5, 16, { c: '#ff6f95', dir: e.face > 0 ? 0 : Math.PI, sp0: 80, sp1: 260, grav: 60 });
@@ -3368,7 +3387,7 @@ function update(dt) {
         if (Math.random() < .5) parts.push({ x: e.x - e.face * 10, y: e.y - rand(2, 14), vx: -e.face * rand(30, 90), vy: -rand(10, 60), life: rand(.18, .45), t: 0, r: rand(1, 3), c: '#c98a5a', grav: 140, drag: .9 });
         if (!e.hitDone && dist < 46 && sameLevel) {
           e.hitDone = true;
-          hurtPlayer(Math.round(e.dmg * 1.05));
+          hurtPlayer(Math.round(e.dmg * 1.05), e.x);
           impact(2.6); hitBurst(p.x, p.y - 40, e.face > 0 ? 0 : Math.PI, 2.2, '255,150,110');
           e.atkT = 0;
         }
@@ -3382,7 +3401,7 @@ function update(dt) {
         if (Math.random() < .6) parts.push({ x: e.x - e.face * 8, y: e.y - rand(2, 12), vx: -e.face * rand(40, 120), vy: -rand(6, 40), life: rand(.16, .4), t: 0, r: rand(1, 2.6), c: '#a1424f', grav: 120, drag: .9 });
         if (!e.hitDone && Math.abs(p.x - e.x) < 40 && Math.abs(p.y - e.y) < 34) {
           e.hitDone = true;
-          hurtPlayer(Math.max(3, Math.round(e.dmg * .45)));
+          hurtPlayer(Math.max(3, Math.round(e.dmg * .45)), e.x);
           impact(1.5); hitBurst(p.x, p.y - 34, e.face > 0 ? 0 : Math.PI, 1.3, '255,120,90');
           e.atkT = 0;
         }
@@ -3401,7 +3420,7 @@ function update(dt) {
           shake = Math.max(shake, 3); impact(2.1);
           if (!e.hitDone && Math.abs(p.x - e.x) < 64 && Math.abs(p.y - e.y) < 78) {
             e.hitDone = true;
-            hurtPlayer(Math.round(e.dmg * 1.1));
+            hurtPlayer(Math.round(e.dmg * 1.1), e.x);
             hitBurst(p.x, p.y - 34, e.face > 0 ? 0 : Math.PI, 1.9, '255,170,90');
           }
           e.state = 'strike'; e.atkT = .18; e.cd = rand(.45, .95);
@@ -3422,7 +3441,7 @@ function update(dt) {
           // 只在落地这一帧结算：你在它飞的过程中挪开，这一下就落空
           if (!e.hitDone) {
             e.hitDone = true;
-            if (Math.abs(p.x - e.x) < 48 && Math.abs(p.y - e.y) < 62) { hurtPlayer(e.dmg); impact(2.2); }
+            if (Math.abs(p.x - e.x) < 48 && Math.abs(p.y - e.y) < 62) { hurtPlayer(e.dmg, e.x); impact(2.2); }
             else floatText(e.x, e.y - 40, '扑空', '#ffb9dd', 15);
           }
           e.y = Math.min(e.y, e.homeY - 96);
@@ -3466,7 +3485,7 @@ function update(dt) {
           }
         } else if (h.t >= (h.next || 0) && Math.abs(p.x - h.x) < h.w && Math.abs(p.y - h.y) < 96) {
           h.next = h.t + .28;
-          hurtPlayer(h.dmg);
+          hurtPlayer(h.dmg, h.x);
         }
       }
       if (h.t >= h.life) hazards.splice(i, 1);
@@ -3488,7 +3507,7 @@ function update(dt) {
       if (bm.t >= bm.warm && bm.t <= bm.warm + bm.fire && !bm.hurtDone && p.invT <= 0 &&
           segDist(p.x, p.y - 40, bm.x0, bm.y0, bm.x1, bm.y1) < bm.w + 12) {
         bm.hurtDone = true;
-        hurtPlayer(bm.dmg);
+        hurtPlayer(bm.dmg, bm.x0);
       }
       if (bm.t >= bm.life) beams.splice(i, 1);
     }
@@ -3511,7 +3530,7 @@ function update(dt) {
       if (th.t >= th.next) {
         th.next += th.step;
         const ax = tg.x, ay = tg.y - tg.h * .55;
-        hurtPlayer(th.dmg);                              // 自带无敌帧，别在这里再叠伤害
+        hurtPlayer(th.dmg, tg.x);                        // 自带无敌帧，别在这里再叠伤害
         tg.hp = Math.min(tg.maxhp, tg.hp + th.dmg * .8);
         tg.flash = Math.max(tg.flash, .2);
         floatText(ax, ay - 28, '+' + Math.round(th.dmg * .8), '#7dffb0', 15);
@@ -3643,10 +3662,10 @@ function update(dt) {
       const dd = rand(-m.r * .95, m.r * .95);
       const px0 = m.x + nx * dd, py0 = m.y + ny * dd;
       // 火团（大、慢、发光）
-      for (let j = 0; j < 2; j++) parts.push({ x: px0 + rand(-8, 8), y: py0 + rand(-8, 8),
+      parts.push({ x: px0 + rand(-8, 8), y: py0 + rand(-8, 8),
         vx: -vx0 * rand(30, 130) + rand(-40, 40), vy: -vy0 * rand(30, 130) + rand(-40, 40),
-        t: 0, life: rand(.22, .5), r: rand(7, 19), c: Math.random() < .5 ? '255,120,40' : '255,190,90',
-        grav: -20, drag: .9, add: true, bloom: true });
+        t: 0, life: rand(.22, .45), r: rand(6, 14), c: Math.random() < .5 ? '255,135,55' : '255,185,95',
+        grav: -20, drag: .9, add: true });
       // 碎火（小、快、顺着来向往后甩）
       parts.push({ x: px0, y: py0, vx: -vx0 * rand(120, 420) + rand(-90, 90), vy: -vy0 * rand(120, 420) + rand(-90, 90),
         t: 0, life: rand(.16, .42), r: rand(1.8, 4.8), c: Math.random() < .5 ? '#ffe0a8' : '#ff7a30',
@@ -5470,14 +5489,27 @@ function drawFx() {
     ctx.fillStyle = fg;
     ctx.beginPath(); ctx.ellipse(fx1, fy1, f.r * .9 * FXS, f.r * .36 * FXS, 0, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    const nF = 15;
+    const nF = 28;
     for (let i = 0; i < nF; i++) {
       const ph = f.t * 8 + i * 1.9;
-      const hx = f.x + Math.sin(ph * .7 + i * 2.3) * f.r * .82 + ((i % 4) - 1.5) * f.r * .12;
-      const hh = (26 + Math.abs(Math.sin(ph * 1.1 + i)) * 74 + (i % 3) * 22) * (fa * .9 + .2);
-      const wt = (12 + (i % 3) * 7) * FXS;
+      // 内外两圈错开烧 + 稳定的伪随机尺寸，免得排成一排等高的火烛
+      const ring = i % 2 ? .58 : .95;
+      const rnd = Math.abs(Math.sin(i * 12.9898)) * .5 + Math.abs(Math.sin(i * 7.13)) * .5;
+      const hx = f.x + Math.sin(ph * .7 + i * 2.3) * f.r * ring * .55 + ((i % 5) - 2) * f.r * .11;
+      const hh = (16 + Math.abs(Math.sin(ph * 1.1 + i)) * (46 + rnd * 78) + rnd * 26) * (fa * .9 + .22);
+      const wt = (8 + rnd * 14) * FXS;
       const px2 = hx - camera.x, py2 = f.y - camera.y + 4;
-      drawFlame(px2, py2, hh * FXS, wt, ph, fa * .82, Math.sin(ph * .9 + i * 2) * wt * 1.1);
+      drawFlame(px2, py2, hh * FXS, wt, ph, fa * (.6 + rnd * .3), Math.sin(ph * .9 + i * 2) * wt * 1.25);
+    }
+    // 火场里的亮点：一小撮往上飘的余烬，撒开了火才不"平"
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) {
+      const ph = f.t * 1.9 + i * 2.7;
+      const ex = f.x + Math.sin(i * 4.1) * f.r * .9;
+      const ey = f.y - ((ph * 56) % (52 + (i % 3) * 26));
+      const er = (1.4 + (i % 3) * .8) * FXS;
+      ctx.fillStyle = `rgba(255,${170 + (i % 4) * 20},110,${(fa * .8) * (1 - ((ph * 56) % 90) / 90)})`;
+      ctx.beginPath(); ctx.arc(ex - camera.x, ey - camera.y, er, 0, TAU); ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -5535,16 +5567,16 @@ function drawFx() {
       drawBlob(sprSmoke(), x, y, r, r * .92, 0, (1 - d) * .5 + .12, false);
     }
     // ② 尾焰：沿入射方向拉长的红色辉光，把一串火团连成一条带
-    drawBlob(sprFireRed(), sx1 + bx0 * tail * .26, sy1 + by0 * tail * .26, tail * .5, sr * 2.6, st.ang, .85, true);
-    // ③ 火焰粒子带：32 颗沿尾巴递减的火团，横向各自摆动（密到能连成一条火带）
-    for (let i = 0; i < 32; i++) {
-      const d = (i + 1) / 32;
+    drawBlob(sprFireRed(), sx1 + bx0 * tail * .26, sy1 + by0 * tail * .26, tail * .5, sr * 2.6, st.ang, .6, true);
+    // ③ 火焰粒子带：40 颗沿尾巴递减的火团，横向各自摆动（密到能连成一条火带；靠近岩核的那几颗压暗，别把石头糊没）
+    for (let i = 0; i < 40; i++) {
+      const d = (i + 1) / 40;
       const wob = Math.sin(st.t * 20 + i * 1.9) * sr * .6 * d;
       const x = sx1 + bx0 * tail * d - sa * wob;
       const y = sy1 + by0 * tail * d + ca * wob;
-      const r = sr * (1.7 - d * 1.4) * (1 + Math.sin(st.t * 26 + i) * .16);
-      const al = Math.pow(1 - d, 1.35) * .82 * (1 + Math.sin(st.t * 22 + i * 2.3) * .22);
-      drawBlob(i % 3 === 0 ? sprFireHot() : sprFireMid(), x, y, r, r * .78, st.ang, al, true);
+      const r = sr * (1.6 - d * 1.35) * (1 + Math.sin(st.t * 26 + i) * .16);
+      const al = Math.pow(1 - d, 1.25) * .52 * (1 + Math.sin(st.t * 22 + i * 2.3) * .2);
+      drawBlob(d < .14 && d > .1 ? sprFireHot() : sprFireMid(), x, y, r, r * .8, st.ang, al * (d < .1 ? .55 : 1), true);
     }
     // ④ 机身火团：一圈各自抖动的小软光斑，糊出"整颗石头在烧"的感觉
     for (let i = 0; i < 16; i++) {
@@ -5592,8 +5624,8 @@ function drawFx() {
     ctx.beginPath(); ctx.moveTo(-sr * .34, sr * .3); ctx.lineTo(-sr * .08, sr * .5); ctx.stroke();
     ctx.restore();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255,244,210,.9)';
-    ctx.beginPath(); ctx.arc(sx1, sy1, sr * .24 * (1 + Math.sin(st.t * 30) * .12), 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,200,.75)';
+    ctx.beginPath(); ctx.arc(sx1, sy1, sr * .18 * (1 + Math.sin(st.t * 30) * .12), 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
   }
   // 烟先画、火后画：不然一层烟盖上去，爆炸就成了"一团灰土"，看不到火
