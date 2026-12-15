@@ -21,8 +21,103 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 // ── 输入 ────────────────────────────────────────────────────────
+// ── 启动动画（游戏名 + 作者，随时可跳过）────────────────────────
+const SPLASH_DUR = 3.6;
+const splash = { t: 0, active: !window.__noSplash, skipped: false };
+function splashSkip() {
+  if (!splash.active) return;
+  splash.active = false; splash.skipped = true;
+  pressed.clear(); vpressed.clear();
+  mouse.clicked = mouse.down = mouse.dash = mouse.next = mouse.aiming = false;
+}
+function drawSplash() {
+  if (!splash.active) return;
+  const t = splash.t, en = settings.lang === 'en';
+  const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const fadeOut = t > SPLASH_DUR - .45 ? Math.min(1, (t - (SPLASH_DUR - .45)) / .45) : 0;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#04060a'; ctx.fillRect(0, 0, VW, VH);
+  // 背景：中心冷光 + 底部血色余晖
+  const g1 = ctx.createRadialGradient(VW / 2, VH * .42, 30, VW / 2, VH * .42, VW * .62);
+  g1.addColorStop(0, 'rgba(58,92,146,.40)'); g1.addColorStop(.55, 'rgba(20,30,50,.20)'); g1.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g1; ctx.fillRect(0, 0, VW, VH);
+  const g2 = ctx.createLinearGradient(0, VH, 0, VH * .55);
+  g2.addColorStop(0, 'rgba(120,26,26,.28)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, VW, VH);
+  // 上升的火星（固定伪随机，不抖）
+  for (let i = 0; i < 46; i++) {
+    const r1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+    const r2 = Math.abs(Math.sin(i * 78.233) * 12345.6789) % 1;
+    const sp = .25 + r2 * .9;
+    const y = VH - ((t * sp * 78 + r1 * VH) % VH);
+    const x = r1 * VW + Math.sin(t * .8 + i) * 12;
+    const a = (y / VH) * .55 * Math.min(1, t / .6);
+    ctx.fillStyle = 'rgba(255,' + (170 + (i % 5) * 12) + ',120,' + a.toFixed(3) + ')';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  // 一道斜向刀光（0.15s ~ 0.85s）
+  const sw = (t - .15) / .7;
+  if (sw >= 0 && sw <= 1) {
+    const x = -80 + sw * (VW + 160), y = VH * .58 - sw * 40;
+    ctx.save(); ctx.globalAlpha = Math.sin(sw * Math.PI) * .95;
+    ctx.strokeStyle = 'rgba(190,230,255,.95)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x - 150, y - 62); ctx.lineTo(x + 150, y + 62); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,180,255,.35)'; ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.moveTo(x - 150, y - 62); ctx.lineTo(x + 150, y + 62); ctx.stroke();
+    ctx.restore();
+  }
+  // 主标题：KNIGHTFALL
+  const ta = ease((t - .18) / .55);
+  if (ta > 0) {
+    const sc = 1.18 - .18 * ta;
+    ctx.save(); ctx.translate(VW / 2, VH * .44); ctx.scale(sc, sc);
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = ta * .55;
+    ctx.fillStyle = '#8fb6ff'; ctx.font = '700 60px "Microsoft YaHei"';
+    ctx.fillText('KNIGHTFALL', 3, 3);
+    ctx.globalAlpha = ta;
+    ctx.fillStyle = '#f2dda8'; ctx.font = '700 60px "Microsoft YaHei"';
+    ctx.fillText('KNIGHTFALL', 0, 0);
+    ctx.restore();
+  }
+  // 副标题
+  const sa = ease((t - .62) / .5);
+  if (sa > 0) {
+    ctx.globalAlpha = sa;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(190,214,244,.92)'; ctx.font = '600 17px "Microsoft YaHei"';
+    ctx.fillText('H A L L   O F   C O N V I C T I O N', VW / 2, VH * .44 + 34);
+    ctx.strokeStyle = 'rgba(230,200,140,' + (.55 * sa).toFixed(2) + ')'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(VW / 2 - 120 * sa, VH * .44 + 52); ctx.lineTo(VW / 2 + 120 * sa, VH * .44 + 52); ctx.stroke();
+  }
+  // 作者
+  const aa = ease((t - 1.05) / .55);
+  if (aa > 0) {
+    ctx.globalAlpha = aa; ctx.textAlign = 'center';
+    ctx.fillStyle = '#cfe0f5'; ctx.font = '500 20px "Microsoft YaHei"';
+    ctx.fillText(en ? 'A game by Xiaoshan Zhong' : '制作：Xiaoshan Zhong', VW / 2, VH * .44 + 88);
+    ctx.fillStyle = 'rgba(150,185,225,.7)'; ctx.font = '500 13px "Microsoft YaHei"';
+    ctx.fillText(en ? '2D dark-fantasy pixel action' : '2D 暗黑像素动作', VW / 2, VH * .44 + 114);
+  }
+  // 跳过提示（右下角，呼吸）
+  const ka = ease((t - .7) / .4);
+  if (ka > 0) {
+    ctx.globalAlpha = ka * (.55 + .45 * Math.sin(t * 5) * .5 + .22);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(210,232,255,.95)'; ctx.font = '700 15px "Microsoft YaHei"';
+    ctx.fillText(en ? 'SKIP  ▸' : '跳过  ▸', VW - 22, VH - 24);
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = ka * .62;
+    ctx.font = '500 12px "Microsoft YaHei"';
+    ctx.fillText(en ? 'Tap anywhere / press any key' : '点一下屏幕或按任意键即跳过', VW / 2, VH - 24);
+  }
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  if (fadeOut > 0) { ctx.fillStyle = 'rgba(4,6,10,' + fadeOut.toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); }
+}
+
 const keys = new Set(), pressed = new Set();
 addEventListener('keydown', e => {
+  if (splash.active) { splashSkip(); return; }          // 启动动画：按任意键跳过
   if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
   // 右 Shift 兜底：个别键盘/输入法只报 key+location，不报 code
   let code = e.code;
@@ -124,8 +219,8 @@ const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远�
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
 const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '左下 ← / → 移动 · 右下 跳 / 冲刺 / 近战 / 远程 / 举盾 / 换刀 · 点战场一下＝朝那挥刀，按住＝朝那连射 · 点技能槽 1~9 施放';
-const HINT_IPAD_EN = 'Bottom-left ← / → move · bottom-right Jump / Dash / Melee / Shoot / Shield / Swap · tap the battlefield to slash that way, hold to keep shooting that way · tap a skill slot 1~9 to cast';
+const HINT_IPAD = '键全在左下角：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场一下＝朝那挥刀，按住＝朝那连射（右手那边随便点）';
+const HINT_IPAD_EN = 'All keys bottom-left: ←/→ move · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap the battlefield to slash that way, hold to keep firing that way';
 function syncHint() {
   const el = document.getElementById('hud');
   if (!el) return;
@@ -2689,6 +2784,7 @@ function shellCost(amount, x, y, r) {
 // ── 更新 ────────────────────────────────────────────────────────
 let dustT = 0;
 function update(dt) {
+  if (splash.active) { splash.t += dt; if (splash.t >= SPLASH_DUR) splash.active = false; return; }   // 启动动画期间冻住画面
   if (selecting) {
     if (run.phase !== 'practice') {
       restart();
@@ -6862,6 +6958,7 @@ function render() {
     drawSelect();
     if (settingsOpen) drawSettings();    // 选人界面的设置面板（同一个 drawSettings）
     else drawGearBtn();                  // 右上角齿轮：语言按钮右边的设置入口（trial-hub 换掉 drawSelect 时也照样画上）
+    drawSplash();                        // 启动动画（标题 + 作者）
     return;
   }
   // 世界层：半分辨率画到 pv，再整数放大 → 像素块
@@ -6897,25 +6994,27 @@ function render() {
   drawTouchControls();   // iPad：左下移动键 + 右下动作键 + 1/2/3 快捷技能
   drawTutorial();        // 新手引导：开局引导卡 / 战斗中的分步小卡
   if (settingsOpen) drawSettings();
+  drawSplash();          // 启动动画（标题 + 作者）
 }
 
 // ── iPad 触控（设备操作模式）────────────────────────────────────
 // 按钮按 960×540 逻辑坐标画，跟画布一起缩放；用 Pointer Events，天然支持多点触控
 // （左手按 ←/→ 走路，右手同时按 跳/冲刺/近战/远程）
+// 全部键位都放在左下角（左手点键，右手在屏幕右侧瞄准/挥刀/连射），整体做小，少挡画面
 const TOUCH_BTNS = [
-  // 左下角两个移动键：往右让开一点，避开左下角的测试菜单小方块（F8）
-  { id: 'left', x: 172, y: 450, w: 76, h: 76, label: '←', key: 'KeyA', hold: true },
-  { id: 'right', x: 256, y: 450, w: 76, h: 76, label: '→', key: 'KeyD', hold: true },
-  { id: 'jump', x: VW - 174, y: 402, w: 74, h: 62, label: '跳', labelEn: 'JUMP', key: 'Space', hold: false },
-  { id: 'dash', x: VW - 92, y: 402, w: 74, h: 62, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false },
-  { id: 'melee', x: VW - 174, y: 468, w: 74, h: 62, label: '近战', labelEn: 'MELEE', melee: true },
-  { id: 'shoot', x: VW - 92, y: 468, w: 74, h: 62, label: '远程', labelEn: 'SHOOT', key: 'KeyQ', hold: false },
-  // 没有键盘/鼠标也要能举盾、能换武器：盾按住 = F，换刀 = 滚轮
-  { id: 'shield', x: VW - 174, y: 330, w: 74, h: 62, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true },
-  { id: 'swap', x: VW - 92, y: 330, w: 74, h: 62, label: '换刀', labelEn: 'SWAP', swapMelee: true },
+  // 第一排：走路 + 跳 / 冲刺
+  { id: 'left', x: 12, y: 490, w: 52, h: 44, label: '←', key: 'KeyA', hold: true, fs: 20 },
+  { id: 'right', x: 68, y: 490, w: 52, h: 44, label: '→', key: 'KeyD', hold: true, fs: 20 },
+  { id: 'jump', x: 124, y: 490, w: 52, h: 44, label: '跳', labelEn: 'JUMP', key: 'Space', hold: false, fs: 13 },
+  { id: 'dash', x: 180, y: 490, w: 52, h: 44, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false, fs: 13 },
+  // 第二排：近战 / 举盾 / 换刀 / 远程
+  { id: 'melee', x: 12, y: 440, w: 52, h: 44, label: '近战', labelEn: 'MELEE', melee: true, fs: 13 },
+  { id: 'shield', x: 68, y: 440, w: 52, h: 44, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true, fs: 13 },
+  { id: 'swap', x: 124, y: 440, w: 52, h: 44, label: '换刀', labelEn: 'SWAP', swapMelee: true, fs: 13 },
+  { id: 'shoot', x: 180, y: 440, w: 52, h: 44, label: '远程', labelEn: 'SHOOT', key: 'KeyQ', hold: false, fs: 13 },
 ];
-const QUICK_N = 3;                                   // 常用技能 1/2/3：放大快捷按钮
-function quickRect(i) { return { x: VW - 352 + i * 60, y: 474, w: 56, h: 56 }; }
+const QUICK_N = 3;                                   // 常用技能 1/2/3：第三排（也在左边）
+function quickRect(i) { return { x: 12 + i * 56, y: 390, w: 52, h: 44 }; }
 const touchPts = new Map();     // pointerId -> 按钮（一个指针按一个键，互不干扰）
 const fieldPts = new Map();     // pointerId -> 战场上的手指（点=挥刀 / 按住=连射）
 const touchLit = {};            // id -> 高亮剩余时间（点一下就亮一下）
@@ -6977,6 +7076,7 @@ function touchRelease(ev) {
   touchUp(b);
 }
 cvs.addEventListener('pointerdown', ev => {
+  if (splash.active) { splashSkip(); ev.preventDefault(); return; }   // 启动动画：点一下跳过
   // 兜底：真手指（粗指针设备）第一次碰到画面，就自动切成 iPad 触控模式 —— 平板上没有键盘也没有鼠标
   if (!ipadMode() && ev.pointerType !== 'mouse' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
     settings.ctrl = 'ipad'; saveSettings(); syncHint();
@@ -7060,7 +7160,7 @@ function drawTouchControls() {
     ctx.fillText(label, x + w / 2, y + h / 2 + (fs || 15) * .36, w - 8);
     ctx.textAlign = 'left';
   };
-  for (const b of TOUCH_BTNS) pad(b.x, b.y, b.w, b.h, down(b.id), en && b.labelEn ? b.labelEn : b.label, b.id === 'left' || b.id === 'right' ? 26 : 15);
+  for (const b of TOUCH_BTNS) pad(b.x, b.y, b.w, b.h, down(b.id), en && b.labelEn ? b.labelEn : b.label, b.fs || 13);
   for (let i = 0; i < QUICK_N; i++) {
     const r = quickRect(i), s = SKILLS[settings.order[i]];
     if (!s) continue;
@@ -7069,10 +7169,10 @@ function drawTouchControls() {
     rr(r.x, r.y, r.w, r.h); ctx.fill();
     ctx.strokeStyle = cd ? 'rgba(150,220,255,.55)' : 'rgba(255,190,120,.55)';
     ctx.lineWidth = sel ? 2 : 1.2; rr(r.x + .5, r.y + .5, r.w - 1, r.h - 1); ctx.stroke();
-    ctx.fillStyle = '#cfe6ff'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'center';
-    ctx.fillText(tr(s.name), r.x + r.w / 2, r.y + 24, r.w - 6);
-    ctx.fillStyle = 'rgba(150,190,225,.75)'; ctx.font = '700 10px "Microsoft YaHei"';
-    ctx.fillText(String(i + 1), r.x + r.w / 2, r.y + 40);
+    ctx.fillStyle = '#cfe6ff'; ctx.font = '700 10px "Microsoft YaHei"'; ctx.textAlign = 'center';
+    ctx.fillText(tr(s.name), r.x + r.w / 2, r.y + 17, r.w - 6);
+    ctx.fillStyle = 'rgba(150,190,225,.75)'; ctx.font = '700 9px "Microsoft YaHei"';
+    ctx.fillText(String(i + 1), r.x + r.w / 2, r.y + 33);
     ctx.textAlign = 'left';
   }
   // 竖屏提示（横屏优先，但竖屏也能玩）
@@ -7159,7 +7259,11 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   get meleeName() { return meleeOf(meleeIdx).name; },
   get bsRangeK() { return bsRangeK(); },
   CHAR: () => CH().name, select: i => { selIdx = clamp(i | 0, 0, CHARACTERS.length - 1); return selIdx; },
-  start: () => { ensureStartedSkipTut(); return { level: run.level, char: CH().name }; },
+  start: () => { splash.active = false; ensureStartedSkipTut(); return { level: run.level, char: CH().name }; },
+  // —— 启动动画（标题 + 作者）
+  skipSplash: () => { splashSkip(); return { active: splash.active, skipped: splash.skipped }; },
+  get splash() { return { active: splash.active, t: splash.t, dur: SPLASH_DUR, skipped: splash.skipped }; },
+  showSplash: () => { splash.t = 0; splash.active = true; splash.skipped = false; return true; },
   // —— 新手引导 / Tutorial（knight2d.tutorialSeen）
   skipTutorial: () => { tutSkip(); return { seen: tutSeen(), active: tut.active, card: tut.card }; },
   setTutorialDone: v => { if (v === false) { tutClearSeen(); tut.active = false; tut.card = false; tut.done = false; return { seen: false }; } tutSkip(); return { seen: tutSeen() }; },
