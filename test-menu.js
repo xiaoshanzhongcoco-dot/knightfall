@@ -73,6 +73,6 @@
   }
   window.drawTestPanel=drawPanel;
   const selectScreen=drawSelect, hud=drawHUD;
-  drawSelect=function(){selectScreen();ctx.save();ctx.fillStyle='#cbd8e4';ctx.font='12px Microsoft YaHei';ctx.textAlign='left';ctx.fillText(settings.lang==='en'?'F8 · TEST MENU':'F8 · 测试功能',16,VH-18);ctx.restore();drawPanel();};
-  drawHUD=function(){hud();ctx.save();ctx.fillStyle='#b7cfdf';ctx.font='12px Microsoft YaHei';ctx.textAlign='left';ctx.fillText(settings.lang==='en'?'F8 · TEST MENU':'F8 · 测试功能',16,VH-58);ctx.restore();drawPanel();};
+  drawSelect=function(){selectScreen();if(!ipadMode()){ctx.save();ctx.fillStyle='#cbd8e4';ctx.font='12px Microsoft YaHei';ctx.textAlign='left';ctx.fillText(settings.lang==='en'?'F8 · TEST MENU':'F8 · 测试功能',16,VH-18);ctx.restore();}drawPanel();};
+  drawHUD=function(){hud();if(!ipadMode()){ctx.save();ctx.fillStyle='#b7cfdf';ctx.font='12px Microsoft YaHei';ctx.textAlign='left';ctx.fillText(settings.lang==='en'?'F8 · TEST MENU':'F8 · 测试功能',16,VH-58);ctx.restore();}drawPanel();};
 })();
