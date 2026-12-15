@@ -2129,21 +2129,33 @@ function meleeAttack() {
     cx + Math.cos(ang) * rch * 1.1, cy + Math.sin(ang) * rch * 1.1,
     '235,250,255', 5, big ? .2 : .13);
 
-  // 扫弹幕：弧线范围内的敌人子弹被一刀劈掉（这是给远程玩家的护身符）
-  let deflect = 0;
-  for (const b of blades) {
-    if (b.side !== 'e' || b.t >= b.life) continue;
-    const bx = b.x - cx, by = b.y - cy;
-    const bd = Math.hypot(bx, by);
-    if (bd > rch * 1.25 + 12) continue;
-    const inArc = m.arc > Math.PI * 1.9 ? true : Math.abs(angDiff(Math.atan2(by, bx), ang)) < m.arc * .62 + .3;
-    if (!inArc) continue;
-    b.t = b.life;
-    deflect++;
-    ringFx(b.x, b.y, b.r * 1.5 + 8, '220,245,255', .18, 3);
-    kick(b.x, b.y, 8, { c: '#d8f4ff', dir: ang + Math.PI, sp0: 90, sp1: 300, grav: 40 });
+  // 扫弹幕：只劈「最基础的子弹」，一刀最多 3 发，优先劈离刀心最近的几发
+  const DEFLECT_MAX = 3;
+  // 基础弹：小、不穿透、不是墙/环盘/陨石/冲击波这类大招
+  const basicShot = b => b.side === 'e' && b.t < b.life && b.r <= 20 && !(b.pierce > 0)
+    && b.kind !== 'wall' && b.kind !== 'orb' && b.kind !== 'meteor' && b.kind !== 'shock';
+  let deflect = 0, deflectedAll = 0;
+  {
+    const picked = [];
+    for (const b of blades) {
+      if (!basicShot(b)) continue;
+      const bx = b.x - cx, by = b.y - cy;
+      const bd = Math.hypot(bx, by);
+      if (bd > rch * 1.25 + 12) continue;
+      const inArc = m.arc > Math.PI * 1.9 ? true : Math.abs(angDiff(Math.atan2(by, bx), ang)) < m.arc * .62 + .3;
+      if (!inArc) continue;
+      picked.push({ b, d: bd });
+    }
+    deflectedAll = picked.length;
+    picked.sort((a, c) => a.d - c.d);
+    for (const { b } of picked.slice(0, DEFLECT_MAX)) {
+      b.t = b.life;
+      deflect++;
+      ringFx(b.x, b.y, b.r * 1.5 + 8, '220,245,255', .18, 3);
+      kick(b.x, b.y, 8, { c: '#d8f4ff', dir: ang + Math.PI, sp0: 90, sp1: 300, grav: 40 });
+    }
   }
-  if (deflect) { impact(1.1); floatText(cx + Math.cos(ang) * 30, cy - 30, '格弹', '#cfeeff', 14); }
+  if (deflect) { impact(1.1); floatText(cx + Math.cos(ang) * 30, cy - 30, deflectedAll > deflect ? '格弹 ' + deflect + '/' + deflectedAll : '格弹', '#cfeeff', 14); }
 
   // 长枪：收招前冲一小段，戳得更远
   if (m.lunge && big) {
