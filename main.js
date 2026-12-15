@@ -848,17 +848,17 @@ let enemies = [];
 
 // ── 近战武器（滚轮切换，左键出招）──────────────────────────────
 const MELEE = [
-  { name: '长剑', desc: '三段连斩 · 第三斩放剑气', reach: 118, dmg: [22, 26, 52], cd: [.16, .18, .30],
+  { name: '长剑', desc: '三段连斩 · 第三斩放剑气', reach: 90, dmg: [16, 19, 38], cd: [.22, .24, .40],
     push: [260, 300, 760], color: '235,245,255', arc: 1.75, shake: 1.2, wave: .55 },
-  { name: '巨剑', desc: '重砸 · 强击退 · 双向冲击', reach: 158, dmg: [60, 100], cd: [.44, .60],
+  { name: '巨剑', desc: '重砸 · 强击退 · 双向冲击', reach: 118, dmg: [44, 72], cd: [.60, .82],
     push: [560, 1180], color: '255,214,150', arc: 1.35, shake: 2.8 },
-  { name: '旋刃', desc: '回旋 · 打到身后 · 扫清弹幕', reach: 134, dmg: [30, 46], cd: [.34, .44],
+  { name: '旋刃', desc: '回旋 · 打到身后 · 扫清弹幕', reach: 104, dmg: [22, 34], cd: [.46, .60],
     push: [200, 380], color: '190,235,255', arc: Math.PI * 2, shake: 1.8 },
-  { name: '长枪', desc: '远刺 · 前冲 · 贯穿', reach: 196, dmg: [40, 62], cd: [.30, .40],
-    push: [600, 860], color: '255,238,196', arc: .55, shake: 1.4, lunge: 40 },
-  { name: '双刃', desc: '极速四连', reach: 102, dmg: [15, 16, 18, 36], cd: [.11, .11, .13, .26],
+  { name: '长枪', desc: '远刺 · 前冲 · 贯穿', reach: 150, dmg: [30, 46], cd: [.42, .56],
+    push: [600, 860], color: '255,238,196', arc: .55, shake: 1.4, lunge: 30 },
+  { name: '双刃', desc: '极速四连', reach: 84, dmg: [11, 12, 13, 27], cd: [.15, .15, .18, .34],
     push: [140, 160, 180, 360], color: '205,235,255', arc: 1.9, shake: 1 },
-  { name: '战锤', desc: '裂地 · 范围震', reach: 148, dmg: [68, 112], cd: [.54, .72],
+  { name: '战锤', desc: '裂地 · 范围震', reach: 112, dmg: [50, 82], cd: [.72, .96],
     push: [680, 1300], color: '255,196,130', arc: 1.1, shake: 3.4, quake: true },
 ];
 let meleeIdx = 0, meleeStage = 0, meleeT = 0;
@@ -2079,7 +2079,7 @@ function meleeAttack() {
   }
   if (hit) {
     impact(m.shake + (big ? 2.6 : 1.3));
-    player.atkCD *= .72;                                  // 砍中了就收招更快，连着砍更顺
+    player.atkCD *= .85;                                  // 砍中略收招更快（原来 .72，别让连砍变成无限攻速）
     // 斩击回充：近战命中直接喂远程冷却 + 攒大招
     let fed = 0;
     for (let i = 0; i < player.cd.length; i++) {
@@ -2256,10 +2256,24 @@ function castMeteor() {
   pendingFx.push({ t: dur, fn: () => {
     flash = Math.max(flash, .55); shake = Math.max(shake, 18); chroma = Math.max(chroma, 2.6);
     impact(7);
-    // 爆心：三层发光球（白→橙→红），一颗比一颗大、一颗比一颗久
-    parts.push({ x: tx, y: ty - 46, vx: 0, vy: 0, t: 0, life: .5, r: 120, c: '255,255,235', grav: 0, drag: .9, bloom: true });
-    parts.push({ x: tx, y: ty - 40, vx: 0, vy: -10, t: 0, life: 1.05, r: 150, c: '255,170,70', grav: -20, drag: .93, bloom: true });
-    parts.push({ x: tx - 40, y: ty - 70, vx: 0, vy: -14, t: 0, life: 1.4, r: 130, c: '255,110,40', grav: -30, drag: .95, bloom: true });
+    // 爆心：不是一颗光滑的大圆光，而是一簇大小不一的火团叠出来的翻滚火球
+    for (let i = 0; i < 30; i++) {
+      const a = rand(0, TAU), rr0 = Math.pow(Math.random(), .55) * 86;
+      const px0 = Math.cos(a) * rr0, py0 = Math.sin(a) * rr0 * .8;
+      parts.push({ x: tx + px0, y: ty - 34 + py0, vx: px0 * rand(.9, 1.7), vy: -rand(20, 150),
+        t: 0, life: rand(.35, .95), r: rand(16, 44) * (1 - rr0 / 220),
+        c: i < 5 ? '255,250,230' : (i % 4 === 0 ? '255,225,165' : i % 3 === 0 ? '255,160,70' : '255,120,45'),
+        grav: -30, drag: .9, bloom: true });
+    }
+    // 白热小核：只留一颗很小的，负责"最亮的那点"
+    parts.push({ x: tx, y: ty - 40, vx: 0, vy: -6, t: 0, life: .3, r: 42, c: '255,255,240', grav: 0, drag: .9, bloom: true });
+    // 冲击线：从爆心往外抽的十几道流光，爆炸"蹬"出去的那一下
+    for (let i = 0; i < 16; i++) {
+      const a = rand(0, TAU), sp = rand(520, 1150);
+      parts.push({ x: tx + Math.cos(a) * 14, y: ty - 34 + Math.sin(a) * 14,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .82, t: 0, life: rand(.15, .32),
+        r: rand(2, 4.2), c: '255,240,205', grav: 0, drag: .82, streak: true, add: true });
+    }
     // 原地还在烧的一团（慢慢往上收），爆炸中心不会一秒就空
     for (let i = 0; i < 20; i++) {
       const a = rand(0, TAU), sp = rand(20, 170);
@@ -2296,11 +2310,19 @@ function castMeteor() {
     kick(tx, ty, 92, { c: '#ff8f45', sp0: 300, sp1: 1250, grav: 300, l0: .35, l1: 1.5 });
     kick(tx, ty - 30, 40, { c: '#ffe3b0', sp0: 150, sp1: 840, grav: 180, l0: .25, l1: 1.0 });
     // 砸开：外壳裂成一堆带棱的三角石片，里面塞满发光的岩浆块，一起崩出去
-    for (let i = 0; i < 24; i++) {
-      const a = rand(-Math.PI, 0) + (i % 2 ? .35 : -.35), sp = rand(220, 980);
-      parts.push({ x: tx + rand(-30, 30), y: ty - rand(0, 60), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(60, 300),
-        t: 0, life: rand(.6, 1.5), r: rand(4, 9.5), c: Math.random() < .5 ? '#1b100b' : '#38271f',
-        grav: 320, drag: .9, shard: true, rot: rand(0, TAU), spin: rand(-13, 13) });
+    for (let i = 0; i < 38; i++) {
+      const a = rand(-Math.PI, 0) + (i % 2 ? .35 : -.35), sp = rand(260, 1080);
+      parts.push({ x: tx + rand(-26, 26), y: ty - rand(0, 52), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(60, 320),
+        t: 0, life: rand(.55, 1.45), r: rand(2.4, 6.4),
+        c: Math.random() < .5 ? '#1b100b' : '#3d2a1f',
+        grav: 330, drag: .9, shard: true, rot: rand(0, TAU), spin: rand(-16, 16) });
+    }
+    // 熔块：还在发红的岩浆碎块，跟黑石片混着飞
+    for (let i = 0; i < 18; i++) {
+      const a = rand(-Math.PI * .95, -.05), sp = rand(200, 880);
+      parts.push({ x: tx + rand(-24, 24), y: ty - rand(0, 46), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(40, 220),
+        t: 0, life: rand(.4, .95), r: rand(2.2, 5.2), c: Math.random() < .5 ? '255,190,90' : '255,130,50',
+        grav: 300, drag: .91, shard: true, add: true, rot: rand(0, TAU), spin: rand(-14, 14) });
     }
     for (let i = 0; i < 32; i++) {
       const a = rand(-Math.PI, 0), sp = rand(180, 820);
@@ -5557,26 +5579,40 @@ function drawFx() {
     const ca = Math.cos(st.ang), sa = Math.sin(st.ang);   // 入射方向（右下）
     const bx0 = -ca, by0 = -sa;                          // 尾巴方向（左上）
     const tail = 340 * FXS;
-    // ① 烟尾：软烟贴图沿反向铺开，越远越大越淡
-    for (let i = 8; i >= 0; i--) {
-      const d = (i + 1) / 9;
+    // ① 烟尾：软烟贴图沿反向铺开，越远越大越淡（近岩核那几团更实，尾巴才接得住石头）
+    for (let i = 13; i >= 0; i--) {
+      const d = (i + 1) / 14;
       const jw = Math.sin(st.t * 9 + i * 2.1) * 18 * FXS * d;
       const x = sx1 + bx0 * tail * d - sa * jw;
       const y = sy1 + by0 * tail * d + ca * jw;
-      const r = (32 + d * 72) * FXS;
-      drawBlob(sprSmoke(), x, y, r, r * .92, 0, (1 - d) * .5 + .12, false);
+      const r = (26 + d * 78) * FXS;
+      drawBlob(sprSmoke(), x, y, r, r * .9, 0, (1 - d) * .62 + .14, false);
+    }
+    // ①b 尾上甩出去的熔岩碎块：几片自己转的小三角，把烟尾"打毛"
+    for (let i = 0; i < 9; i++) {
+      const ph = (st.t * 1.7 + i / 9) % 1;
+      const d = .1 + ph * .95;
+      const jw = Math.sin(st.t * 13 + i * 2.7) * sr * 1.15 * d;
+      const x = sx1 + bx0 * tail * d - sa * jw, y = sy1 + by0 * tail * d + ca * jw;
+      const cs = (3 + (i % 3) * 2.2) * FXS * (1 - ph * .5);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ph * 9 + i);
+      ctx.fillStyle = i % 2 ? '#2a1a12' : '#150d09';
+      ctx.beginPath(); ctx.moveTo(0, -cs); ctx.lineTo(cs * .9, cs * .55); ctx.lineTo(-cs * .7, cs * .6); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(255,${120 + i * 8},60,${.5 * (1 - ph)})`; ctx.lineWidth = 1.2 * FXS; ctx.stroke();
+      ctx.restore();
     }
     // ② 尾焰：沿入射方向拉长的红色辉光，把一串火团连成一条带
     drawBlob(sprFireRed(), sx1 + bx0 * tail * .26, sy1 + by0 * tail * .26, tail * .5, sr * 2.6, st.ang, .6, true);
-    // ③ 火焰粒子带：40 颗沿尾巴递减的火团，横向各自摆动（密到能连成一条火带；靠近岩核的那几颗压暗，别把石头糊没）
-    for (let i = 0; i < 40; i++) {
-      const d = (i + 1) / 40;
-      const wob = Math.sin(st.t * 20 + i * 1.9) * sr * .6 * d;
+    // ③ 火焰粒子带：50 颗沿尾巴递减的火团，密度够就自己连成一条火带
+    //    （靠近岩核压暗，别把石头糊成一颗光球；外面几颗用偏红的贴图，避免叠在暗蓝背景上泛粉）
+    for (let i = 0; i < 50; i++) {
+      const d = (i + 1) / 50;
+      const wob = Math.sin(st.t * 20 + i * 1.9) * sr * .62 * d;
       const x = sx1 + bx0 * tail * d - sa * wob;
       const y = sy1 + by0 * tail * d + ca * wob;
-      const r = sr * (1.6 - d * 1.35) * (1 + Math.sin(st.t * 26 + i) * .16);
-      const al = Math.pow(1 - d, 1.25) * .52 * (1 + Math.sin(st.t * 22 + i * 2.3) * .2);
-      drawBlob(d < .14 && d > .1 ? sprFireHot() : sprFireMid(), x, y, r, r * .8, st.ang, al * (d < .1 ? .55 : 1), true);
+      const r = sr * (1.55 - d * 1.3) * (1 + Math.sin(st.t * 26 + i) * .18);
+      const al = Math.pow(1 - d, 1.15) * .46 * (1 + Math.sin(st.t * 22 + i * 2.3) * .22);
+      drawBlob(d < .1 ? sprFireMid() : sprFireRed(), x, y, r, r * .82, st.ang, al * (d < .1 ? .5 : 1), true);
     }
     // ④ 机身火团：一圈各自抖动的小软光斑，糊出"整颗石头在烧"的感觉
     for (let i = 0; i < 16; i++) {
