@@ -2739,10 +2739,10 @@ function doDash(dir) {
 
 function hurtPlayer(d, srcX) {
   if (player.invT > 0) return;
-  // 举盾挡正面来的近战/接触伤害：不扣血，只吃盾值（背后来的照样挨打）
+  // 举盾挡正面来的近战/接触伤害：<=20 点永久挡住，>20 点直接破盾 10 秒（背后来的照样挨打）
   if (srcX != null && player.shellUp && player.gLock <= 0 &&
       (srcX - player.x) * player.face >= -22) {
-    shellCost(3 + d, srcX, player.y - 46, 26);
+    shellHit(d, srcX, player.y - 46, 26);
     return;
   }
   d *= diffK().take;                            // 难度：易 -30%，难 +30%
@@ -2778,23 +2778,30 @@ function shellBlocks(b) {
   if ((b.x - p.x) * p.face < -22) return false;   // 命中判定在 ±20 内触发，别因为差几像素漏挡
   return Math.abs(b.y - (p.y - 46)) < 84;
 }
-function shellTake(b) { shellCost(3 + b.dmg * .4, b.x, b.y, b.r); }
-// 盾值结算：远程弹、近身砍、砸地、火柱都走这一条（x/y 是撞击点，用来出环和火星）
-function shellCost(amount, x, y, r) {
+function shellTake(b) { shellHit(b.dmg, b.x, b.y, b.r); }
+// 护盾结算：远程弹、近身砍、砸地、火柱都走这一条（x/y 是撞击点，用来出环和火星）
+const SHIELD_MAX_DMG = 20;      // 单发伤害不超过这个数：随便挡
+const SHIELD_BREAK_T = 10;      // 单发超过这个数：破盾，10 秒后才能再举
+function shellHit(dmg, x, y, r) {
   const p = player, S = CH().skin;
-  p.guard -= amount * p.gblockK;
+  const d = dmg || 0;
   p.gDelay = 1.1; p.gHitT = .26;
+  if (d > SHIELD_MAX_DMG) {
+    // 重击：盾直接崩掉，10 秒内完全不能举
+    p.guard = 0; p.shellUp = false; p.gLock = SHIELD_BREAK_T;
+    p.shellBreakT = 1.1; p.lockT = .6; p.gDelay = 1.6;
+    floatText(p.x, p.y - 96, T('盾 破 · 10s', 'SHIELD BREAK · 10s'), '#ff9db0', 18);
+    ringFx(x, y, Math.max(36, (r || 0) * 2.4), '255,90,120', .3, 5);
+    ringFx(p.x, p.y - 46, 140, '255,200,215', .45, 8);
+    kick(p.x, p.y - 46, 30, { c: '#cfeaff', sp0: 130, sp1: 560, grav: 140 });
+    impact(2.6); shake = Math.max(shake, 5); chroma = Math.max(chroma, .8);
+    return;
+  }
+  // 小弹：永久挡下，不耗盾值
+  p.guard = p.gmax;
   ringFx(x, y, Math.max(30, (r || 0) * 2.2), S.echo, .26, 4);
   kick(x, y, 12, { c: 'rgb(' + S.echo + ')', sp0: 70, sp1: 300, grav: 70 });
   floatText(p.x, p.y - 98, T('格 挡', 'BLOCKED'), '#e6f3ff', 15);
-  if (p.guard <= 0) {
-    p.guard = 0; p.shellUp = false;
-    p.gLock = 1.7; p.shellBreakT = .9; p.lockT = .6; p.gDelay = 1.6;
-    floatText(p.x, p.y - 96, T('盾 破', 'SHIELD BREAK'), '#ff9db0', 18);
-    ringFx(p.x, p.y - 46, 120, '255,200,215', .4, 6);
-    kick(p.x, p.y - 46, 26, { c: '#cfeaff', sp0: 120, sp1: 520, grav: 140 });
-    impact(2.4); shake = Math.max(shake, 4.4);
-  }
 }
 
 // ── 更新 ────────────────────────────────────────────────────────
@@ -2985,12 +2992,9 @@ function update(dt) {
     p.lockT = Math.max(0, p.lockT - dt);
     p.gHitT = Math.max(0, p.gHitT - dt);
     p.shellBreakT = Math.max(0, p.shellBreakT - dt);
-    p.shellUp = held('KeyF') && p.gLock <= 0 && p.guard > 0;
-    if (p.shellUp) { legAct = Math.max(legAct, .2); handAct = Math.max(handAct, .2); p.guard -= 5 * dt; if (p.guard <= 0) { p.guard = 0; p.gLock = 1.7; p.shellBreakT = .9; p.lockT = .6; floatText(p.x, p.y - 96, '盾 破', '#ff9db0', 18); } }
-    if (!p.shellUp) {
-      p.gDelay = Math.max(0, p.gDelay - dt);
-      if (p.gDelay <= 0) p.guard = Math.min(p.gmax, p.guard + p.gregen * dt);
-    }
+    p.shellUp = held('KeyF') && p.gLock <= 0;
+    if (p.shellUp) { legAct = Math.max(legAct, .2); handAct = Math.max(handAct, .2); p.guard = p.gmax; }
+    else { p.guard = p.gLock > 0 ? 0 : p.gmax; p.gDelay = Math.max(0, p.gDelay - dt); }
 
     // —— 输入分发：左键砍 / 右键按住瞄准·松开发射 / 滚轮切换
     autoAimUpdate();   // iPad：自动瞄准目标（每帧刷一次，鼠标模式直接跳过）
@@ -3751,7 +3755,7 @@ function update(dt) {
       if (b.tail.length > (b.side === 'e' ? 6 : 20)) b.tail.shift();
 
       if (b.side === 'e') {
-        if (p.shellUp && shellBlocks(b)) {           // 举盾正面挡下：不扣血，只扣盾值
+        if (p.shellUp && shellBlocks(b)) {           // 举盾正面挡下：不扣血；<=20 点永久挡，>20 点破盾 10 秒
           shellTake(b);
           b.t = b.life;
           continue;
@@ -6260,7 +6264,7 @@ function drawHUD() {
   ctx.textAlign = 'right';
   ctx.fillStyle = player.gLock > 0 ? '#ff8a9c' : player.shellUp ? CH().skin.trim : 'rgba(190,220,245,.75)';
   ctx.font = '700 11px "Microsoft YaHei"';
-  ctx.fillText(player.gLock > 0 ? T('盾 破 · 修复中', 'BROKEN · REPAIRING') : T(`护盾 ${Math.ceil(player.guard)}/${player.gmax} · F`, `SHIELD ${Math.ceil(player.guard)}/${player.gmax} · F`), 26 + uw, 92);
+  ctx.fillText(player.gLock > 0 ? T('盾 破 · ' + Math.ceil(player.gLock) + 's', 'BROKEN · ' + Math.ceil(player.gLock) + 's') : T(`护盾 ${Math.ceil(player.guard)}/${player.gmax} · F`, `SHIELD ${Math.ceil(player.guard)}/${player.gmax} · F`), 26 + uw, 92);
   ctx.textAlign = 'left';
 
   drawWalletHud();   // 右上角：金币 / 水晶 / 钻石
