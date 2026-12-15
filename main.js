@@ -6962,7 +6962,13 @@ function touchRelease(ev) {
   if (fp) {                                    // 战场上抬起手指：短按 = 朝那挥一刀；长按 = 停火
     fieldPts.delete(ev.pointerId);
     if (touchAim.id === ev.pointerId) touchAim.has = false;
-    if (performance.now() - fp.t0 < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) meleeAttack();
+    if (performance.now() - fp.t0 < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) {
+      // 极短的点按（按下即抬）也强制朝手指方向，不依赖自动瞄准
+      touchAim.x = fp.x; touchAim.y = fp.y; touchAim.has = true;
+      player.face = fp.x >= player.x ? 1 : -1;
+      meleeAttack();
+      touchAim.has = false;
+    }
     return;
   }
   const b = touchPts.get(ev.pointerId);
