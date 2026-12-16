@@ -73,6 +73,10 @@
       if(tapped('ArrowUp')||tapped('KeyW'))chosen=(chosen+SKILLS.length-1)%SKILLS.length;
       if(tapped('ArrowDown')||tapped('KeyS'))chosen=(chosen+1)%SKILLS.length;
       if(mouse.clicked){
+        // 点面板外面（全屏遮罩的区域）= 直接关掉，跟设置面板一个逻辑（iPad 上不用去找按钮）
+        if(mouse.x<140||mouse.x>820||mouse.y<35||mouse.y>510){
+          open=false;window.hubMageActive=false;mouse.clicked=false;return;
+        }
         if(mouse.x>=180&&mouse.x<=780&&mouse.y>=145&&mouse.y<433){
           const i=Math.floor((mouse.y-145)/32);if(i>=0&&i<SKILLS.length){if(chosen===i)purchase(i);else chosen=i;}
         }
