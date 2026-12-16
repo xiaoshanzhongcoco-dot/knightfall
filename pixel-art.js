@@ -38,20 +38,27 @@
     const height = width * img.height / img.width;
     ctx.drawImage(img,Math.round(x-width/2),Math.round(y-height/2),width,height);
   }
-  const families = {
-    caster:'veil',hex:'veil',wraith:'veil',ferryman:'veil',imp:'feather',wing:'feather',skyshot:'feather',
-    limb:'carapace',charger:'carapace',brood:'carapace',bell:'furnace',mortar:'furnace',golem:'furnace',vigil:'furnace',warden:'furnace'
+  // 每个敌人只盖自己专属的印记（不再往所有怪脸上糊同一块骷髅/面具）
+  const marks = {
+    caster:['rune','dusk'], hex:['rune','dusk'], wraith:['veil','dusk'], ferryman:['veil','dusk'],
+    imp:['feather','dusk'], wing:['feather','dusk'], skyshot:['rune','frost'],
+    limb:['carapace','iron'], charger:['feather','ash'], brood:['carapace','dusk'],
+    bell:['furnace','ash'], mortar:['ember','ash'], golem:['furnace','ash'], vigil:['skull','frost'], warden:['skull','frost']
   };
   const enemy = drawEnemy;
   drawEnemy = function(e) {
     enemy(e);
     const x=e.x-camera.x+clamp((e.vx||0)*.01,-7,7), y=e.y-camera.y;
     if(x < -e.w || x > VW+e.w || y < 0 || y-e.h > VH) return;
-    const shape = e.boss ? 'crown' : families[e.k] || 'skull';
-    const palette = /frost|boss2|vigil|warden/.test(e.k) ? 'frost' : shape==='veil' || shape==='feather' ? 'dusk' : e.boss || shape==='furnace' ? 'ash' : 'iron';
+    // 普通怪身上已经有像素外观模块画的专属造型；这里只给带印记的怪 / 首领补徽记
+    let shape, palette;
+    if (e.boss) { shape='crown'; palette = /frost|boss2|vigil|warden/.test(e.k) ? 'frost' : e.k==='brood' ? 'dusk' : 'ash'; }
+    else if (e.mini) return;
+    else if (marks[e.k] && ['caster','hex','wraith','skyshot','ferryman'].includes(e.k)) { [shape, palette] = marks[e.k]; }
+    else return;
     ctx.save();
     ctx.globalAlpha=e.state==='tele' ? .64 : .94;
-    stamp(shape,palette,x,y-e.h*.56,Math.max(16,e.w*.60));
+    stamp(shape,palette,x,e.boss ? y-e.h*.66 : y-e.h*.80,Math.max(14,e.boss ? e.w*.34 : e.w*.44));
     ctx.restore();
   };
   const giant = drawGiant;
@@ -92,12 +99,5 @@
       ctx.restore();
     }
   };
-  const knight=drawPlayer;
-  drawPlayer=function(actor = player) {
-    knight(actor);
-    if(actor.invT>0 && Math.floor(actor.invT*20)%2===0) return;
-    ctx.save();
-    stamp('carapace','iron',actor.x-camera.x,actor.y-camera.y-38,18);
-    ctx.restore();
-  };
+  // 玩家不再盖统一的甲壳块：六位骑士 / 三档战衣的轮廓由 pixel-knights.js 负责
 })();
