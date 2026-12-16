@@ -150,6 +150,20 @@
     drawResident();
     label(T('试炼之门','Trial gate'),545,249,'#edd4ff');
     label(T('魔法师','Mage'),800,316,'#efdcb0');
+    // 新手最常卡住的地方：不知道要点这扇门才开始。门框描一圈呼吸光 + 上方箭头和一行字
+    {
+      const pu=.5+.5*Math.sin(performance.now()/380);
+      ctx.save();
+      ctx.strokeStyle='rgba(255,224,150,'+(.45+.55*pu).toFixed(3)+')';
+      ctx.lineWidth=2;ctx.strokeRect(488,220,116,190);
+      ctx.textAlign='center';
+      ctx.fillStyle='rgba(255,232,170,'+(.62+.38*pu).toFixed(3)+')';
+      ctx.font='bold 15px Microsoft YaHei';
+      ctx.fillText(T('点这扇门开始','Click this gate to start'),546,205);
+      ctx.font='bold 20px Microsoft YaHei';
+      ctx.fillText('▼',546,219+5*pu);
+      ctx.restore();
+    }
     const hero=selIdx;
     const heroName=T(CHARACTERS[hero].name,['Azure','Frost','Crimson','Gale','Gold','Twilight'][hero]);
     const locked=!roster.unlocked(roster.tier);
@@ -159,6 +173,6 @@
     ctx.restore();
     drawLangBtn();
     if(window.hubMage.isOpen())drawHUD();
-    else window.drawTestPanel();
+    else if (typeof window.drawTestPanel === 'function') window.drawTestPanel();   // 开发版才有测试面板
   };
 })();
