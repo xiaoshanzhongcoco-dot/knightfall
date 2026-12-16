@@ -1506,7 +1506,6 @@ function drawGate() {
 
 
 function jumpToLevel(i) {
-  return;   // 正式版不提供跳关（选关面板在正式版里已被剥掉）
   i = clamp(i | 0, 0, LEVELS.length - 1);
     if (selecting) { applyCharacter(charIdx); selecting = false; }
   run.level = i; run.wave = 0; run.phase = 'intro'; run.t = 0;
@@ -6627,6 +6626,37 @@ function lpChipRect(i) {
   const left = LP.x + (LP.w - (cols * cw + (cols - 1) * gx2)) / 2;
   return { x: left + (i % cols) * (cw + gx2), y: LP.y + 68 + Math.floor(i / cols) * (chh + gy2), w: cw, h: chh };
 }
+// 测试 · 选关（网页版保留这个作弊入口：难度高，自己想练哪关就跳哪关）
+const LP = { w: 568, h: 190, x: 196, y: 182 };
+function levelBtnRect() { return { x: SP.x + SP.w - 258, y: SP.y + 9, w: 174, h: 26 }; }
+function levelPickClick(x, y) {
+  if (x < LP.x || x > LP.x + LP.w || y < LP.y || y > LP.y + LP.h) { levelPick = false; return; }
+  for (let i = 0; i < LEVELS.length; i++) {
+    const r = lpChipRect(i);
+    if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) { jumpToLevel(i); levelPick = false; return; }
+  }
+}
+function drawLevelPanel() {
+  ctx.fillStyle = 'rgba(3,6,12,.74)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(12,22,38,.98)'; ctx.fillRect(LP.x, LP.y, LP.w, LP.h);
+  ctx.strokeStyle = 'rgba(150,210,255,.7)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(LP.x + .5, LP.y + .5, LP.w - 1, LP.h - 1);
+  ctx.fillStyle = '#dff2ff'; ctx.font = '700 15px "Microsoft YaHei"';
+  ctx.fillText(T('测试 · 选关（作弊）', 'TEST · LEVEL SELECT (CHEAT)'), LP.x + 16, LP.y + 26);
+  ctx.fillStyle = 'rgba(160,200,235,.65)'; ctx.font = '11px "Microsoft YaHei"';
+  ctx.fillText(T('点一关直接跳过去：满血、重刷这关（自己练手用）', 'Click a level to jump straight there: full HP, fresh run'), LP.x + 16, LP.y + 48);
+  for (let i = 0; i < LEVELS.length; i++) {
+    const r = lpChipRect(i), hv = mouse.x > r.x && mouse.x < r.x + r.w && mouse.y > r.y && mouse.y < r.y + r.h;
+    const cur = i === run.level;
+    ctx.fillStyle = cur ? 'rgba(60,120,180,.82)' : hv ? 'rgba(40,80,130,.85)' : 'rgba(16,28,46,.85)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = cur ? 'rgba(170,230,255,.9)' : 'rgba(110,160,210,.45)'; ctx.lineWidth = 1;
+    ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+    ctx.fillStyle = '#dceeff'; ctx.font = '700 12px "Microsoft YaHei"'; ctx.textAlign = 'center';
+    ctx.fillText((i + 1) + '. ' + (settings.lang === 'en' ? LEVELS[i].sub : LEVELS[i].name), r.x + r.w / 2, r.y + 27, r.w - 8);
+    ctx.textAlign = 'left';
+  }
+}
 
 
 function wipeSave() {
@@ -6679,6 +6709,11 @@ function settingsClick(x, y) {
   }
   if (orderEdit) { orderClick(x, y); return; }
   if (levelPick) { levelPickClick(x, y); return; }
+  // 设置标题栏右上角的「测试 · 选关」小按钮（网页版保留的作弊入口，不占行数）
+  {
+    const b = levelBtnRect();
+    if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) { levelPick = true; orderSel = -1; return; }
+  }
   for (let i = 0; i < SET_ROWS.length; i++) {
     const r = setRowRect(i);
     if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) continue;
@@ -6715,6 +6750,17 @@ function drawSettings() {
   ctx.fillText('设置 · SETTINGS', SP.x + 24, SP.y + 29);
   ctx.fillStyle = 'rgba(160,200,235,.6)'; ctx.font = '12px "Microsoft YaHei"';
   ctx.fillText('Esc 关闭', SP.x + SP.w - 76, SP.y + 29);
+  // 标题栏里的「测试 · 选关」按钮（作弊入口，网页版保留）
+  {
+    const b = levelBtnRect(), hv = mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
+    ctx.fillStyle = hv ? 'rgba(90,130,180,.85)' : 'rgba(30,52,80,.85)';
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 1;
+    ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
+    ctx.fillStyle = '#cfe8ff'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'center';
+    ctx.fillText(T('测试 · 选关', 'TEST · LEVELS'), b.x + b.w / 2, b.y + 17);
+    ctx.textAlign = 'left';
+  }
 
   for (let i = 0; i < SET_ROWS.length; i++) {
     const r = setRowRect(i), row = SET_ROWS[i];
