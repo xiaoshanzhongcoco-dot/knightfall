@@ -37,7 +37,8 @@ const combatArt = (() => {
     const kick=ranged?release/.16:0;
     ctx.save();ctx.translate(x,y);ctx.rotate(angle+(ranged?0:swing/.17*1.5*face));
     ctx.translate(-4*kick,0);
-    const metal='#647c99', edge='#e4eff5', dark='#293247',gold='#cca569';
+    // 每套战衣自己的刃色（苍蓝冷钢 / 霜誓冰蓝 / 赤誓暗铜 / 岚影翠钢 / 曜金黄金 / 暮紫紫晶）
+    const sk=CH().skin, edge=sk.edge||'#e4eff5', metal=sk.metal||'#647c99', dark=sk.dark||'#293247', gold=sk.gold||'#cca569';
     function bar(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
     if(type==='bow'){
       for(const side of [-1,1]){
