@@ -147,8 +147,13 @@ function toLogical(ev) {
 cvs.tabIndex = 0;
 function grabFocus() { try { cvs.focus({ preventScroll: true }); window.focus(); } catch (e) {} }
 document.addEventListener('pointerdown', grabFocus, true);
+// iPad 上手指一碰，浏览器会同时发 pointerdown 和「模拟鼠标」的 mousedown；
+// 两个都把 mouse.clicked 置 true，结果点一下齿轮「开了又立刻关」。
+// 所以记一下最近一次真手指的时间，模拟出来的鼠标事件直接丢掉。
+let lastTouchAt = 0;
 cvs.addEventListener('mousemove', ev => { const p = toLogical(ev); mouse.x = p.x; mouse.y = p.y; handAct = .5; });
 cvs.addEventListener('mousedown', ev => {
+  if (ipadMode() && performance.now() - lastTouchAt < 900) return;   // 手指模拟出来的鼠标：不理
   grabFocus();
   Object.assign(mouse, toLogical(ev));
   handAct = .5;
@@ -223,8 +228,8 @@ const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远�
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
 const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings (iPad mode: Settings → Controls)';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '键全在左下角：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场＝朝那挥刀，按住＝朝那连射 · 换回电脑：设置 → 操作';
-const HINT_IPAD_EN = 'Keys bottom-left: ←/→ · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap to slash, hold to fire that way · PC: Settings → Controls';
+const HINT_IPAD = '左下角按键：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场＝挥刀，按住＝连射 · 按住 1 秒再滑＝滑动式攻击 · 1 秒内直接滑＝移动画面 · 换回电脑：设置 → 操作';
+const HINT_IPAD_EN = 'Keys bottom-left: ←/→ · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap = slash, hold = fire · hold 1s + slide = swipe attack · slide <1s = move view · PC: Settings → Controls';
 function syncHint() {
   const el = document.getElementById('hud');
   if (!el) return;
@@ -270,12 +275,12 @@ function tutSkip() { tut.card = false; tut.active = false; tut.done = true; tutM
 // 设置里点「新手引导」：立刻从第 1 步重播；不写 seen 标记（seen 保持原样，别把玩家辛苦攒的进度记录改掉）
 function tutReplay() { settingsOpen = false; levelPick = false; orderEdit = null; tut.card = false; tut.active = true; tut.step = 0; tut.done = false; tut.flash = .5; }
 // 卡片按钮几何（画和点击共用一套）
-const TC = { w: 560, h: 276, x: (VW - 560) / 2, y: 116 };
-function tutBtnRect(k) { return { x: k ? TC.x + TC.w - 40 - 210 : TC.x + 40, y: TC.y + TC.h - 74, w: 210, h: 48 }; }
+// 现在只留一个「开始」按钮：这张卡不能跳过 —— 谁都不能一键略过键位学习
+const TC = { w: 700, h: 424, x: (VW - 700) / 2, y: 56 };
+function tutBtnRect(k) { return { x: TC.x + TC.w / 2 - 150, y: TC.y + TC.h - 74, w: 300, h: 50 }; }
 function tutCardClick(x, y) {
-  const b0 = tutBtnRect(0), b1 = tutBtnRect(1);
+  const b0 = tutBtnRect(0);
   if (x > b0.x && x < b0.x + b0.w && y > b0.y && y < b0.y + b0.h) { tutStart(); return true; }
-  if (x > b1.x && x < b1.x + b1.w && y > b1.y && y < b1.y + b1.h) { tutSkip(); return true; }
   return false;
 }
 // 每帧检查“这一步的动作做了没”
@@ -335,10 +340,8 @@ const EN = {
   // 设置行
   '双人分控': 'Two-player split', '难度': 'Difficulty',
   '易 / 中 / 难（中 = 原来的手感，默认）': 'Easy / Normal / Hard (Normal = original balance)', '易': 'EASY', '中': 'NORMAL', '难': 'HARD',
-  '测试 · 选关': 'Test · Level select', '直接跳到任意一关（作弊，自己测试用）': 'Jump to any level (cheat, for testing)',
-  '测试 · 选关（作弊）': 'TEST · LEVEL SELECT (CHEAT)',
   '点一关直接跳过去：满血、重刷这关，牢门在你背后关上': 'Click a level to jump straight there: full HP, fresh waves, door slams behind you',
-  '当前': 'NOW', '测 试 跳 关': 'TEST JUMP', '牢 门 锁 死': 'CELL LOCKED',
+  '当前': 'NOW', '牢 门 锁 死': 'CELL LOCKED',
   '牢门已开 · 走进去': 'GATE OPEN · WALK THROUGH', '牢门正在升起……': 'THE CELL DOOR IS RISING', '特效强度': 'Effects level', '技能栏位置': 'Skill bar layout',
   '远程技能排序': 'Ranged order', '近战武器排序': 'Melee order', '准星吸附': 'Aim assist',
   '瞄准虚线': 'Aim guide line', '震动强度': 'Screen shake', '返回游戏': 'Resume game', '语言 / Language': 'Language',
@@ -1487,14 +1490,25 @@ function drawGate() {
   }
   // 门槛：一条亮线
   ctx.fillStyle = 'rgba(150,190,235,.28)'; ctx.fillRect(x0 - 20, base - 3, W + 40, 3);
+  // 通关、门开满：门口上方挂一个会呼吸的箭头 + 一行字，第一次玩的人也知道该往里走
+  if (gate.open > .9 && run.phase === 'clear') {
+    const pu = .5 + .5 * Math.sin(performance.now() / 420);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,226,160,' + (.55 + .45 * pu).toFixed(3) + ')';
+    ctx.font = '700 13px "Microsoft YaHei"';
+    ctx.fillText(T('走进门 ▸', 'WALK IN ▸'), gx, y0 - 66);
+    ctx.font = '700 16px "Microsoft YaHei"';
+    ctx.fillText('▼', gx, y0 - 48 + 5 * pu);
+    ctx.textAlign = 'left';
+  }
   ctx.restore();
 }
 
 
 function jumpToLevel(i) {
+  return;   // 正式版不提供跳关（选关面板在正式版里已被剥掉）
   i = clamp(i | 0, 0, LEVELS.length - 1);
-  // 从选人界面点「测试 · 选关」：直接拿当前角色开这一关，而不是停在选人界面
-  if (selecting) { applyCharacter(charIdx); selecting = false; }
+    if (selecting) { applyCharacter(charIdx); selecting = false; }
   run.level = i; run.wave = 0; run.phase = 'intro'; run.t = 0;
   enemies.length = 0; clearShots(); texts.length = 0; echoes.length = 0;
   player.x = 280; player.y = LEVELS[i].plats[0].y; player.vy = 0; player.vx = 0;
@@ -1503,7 +1517,6 @@ function jumpToLevel(i) {
   camera.x = 0; camera.y = 0;
   gateReset('left');
   levelPick = false; settingsOpen = false; orderEdit = null;
-  floatText(player.x + 40, player.y - 160, T('测 试 跳 关', 'TEST JUMP'), '#9fe8ff', 20);
 }
 
 // 出怪点：在“够站人”的平台上找一个离玩家远、地面级优先的落点
@@ -1685,7 +1698,11 @@ function setCd(i) { player.cd[i] = SKILLS[i].cdMax * CH().cd; }
 const autoAim = { x: 0, y: 0, has: false };
 // iPad 手动瞄准：手指按住战场任意位置 —— 点一下朝那挥刀，长按朝那连射（优先于自动瞄准）
 const touchAim = { x: 0, y: 0, has: false, t0: 0, id: null };
+// 手势状态：按住满 1 秒后再滑 = 滑动式攻击；不到 1 秒就滑 = 移动画面
+const touchGesture = { mode: 'none', id: null, sx: 0, sy: 0, x: 0, y: 0, moved: 0, holdT: 0, swipeCD: 0, swipeDir: 0 };
 const TOUCH_TAP_MS = 220;
+const TOUCH_HOLD_MS = 1000;    // 按住满 1 秒 = 进入「滑动式攻击」模式
+const TOUCH_SLIDE_PX = 26;     // 滑动超过这个距离才算「滑」
 function autoAimUpdate() {
   if (!ipadMode() || selecting) { autoAim.has = false; return; }
   const px = player.x, py = player.y - 52;
@@ -2726,7 +2743,7 @@ function doDash(dir) {
   const p = player;
   if (p.dashCD > 0 || p.dashT > 0) return;
   if (dir) p.face = dir;
-  window.__dashN = (window.__dashN || 0) + 1;
+  if (!window.XZ_OFFICIAL) window.__dashN = (window.__dashN || 0) + 1;
   // 霜誓被动：闪现冷却 −30%
   p.dashCD = .44 * (CH().pkey === 'dash' ? .7 : 1);
   p.dashT = DASH_TIME; p.invT = DASH_TIME + .2; lastEchoX = p.x;
@@ -3005,10 +3022,32 @@ function update(dt) {
     else if (held('KeyQ') && settings.order[player.slot] === 0 && !p.shellUp) { castSelected(); handAct = .5; }  // 按住 Q：灵矢连射
     mouse.clicked = false;
     if ((mouse.down || vMelee) && !mouse.right && !p.shellUp && p.lockT <= 0) meleeAttack();      // 左键 / 触控近战键：近战（举盾时不砍）
-    // iPad 战场手势：手指按住超过 220ms 就朝手指方向连射（灵矢），松开停火
+    // iPad 战场手势：① 按住超过 220ms 就朝手指方向连射（灵矢），松开停火
     if (touchAim.has && fieldPts.size && !p.shellUp && p.lockT <= 0
         && performance.now() - touchAim.t0 > TOUCH_TAP_MS && p.rCD <= 0) {
       castBolt(); handAct = .5;
+    }
+    // iPad 战场手势：② 按住满 1 秒后再滑动 = 滑动式攻击（朝滑动方向挥一刀）
+    // 主判定在 pointermove（立刻出手）；这里兜底：用真实时间切模式、冷却照常递减
+    if (touchGesture.mode === 'press' && touchGesture.id !== null) {
+      touchGesture.holdT = Math.max(touchGesture.holdT + dt, (performance.now() - (fieldPts.get(touchGesture.id) ? fieldPts.get(touchGesture.id).t0 : performance.now())) / 1000);
+      if (touchGesture.holdT >= 1) { touchGesture.mode = 'swipe'; touchGesture.swipeCD = 0; touchGesture.x = touchAim.x - camera.x; touchGesture.y = touchAim.y - camera.y; }
+    } else if (touchGesture.mode === 'swipe') {
+      const fp = fieldPts.get(touchGesture.id);
+      if (!fp) { touchGesture.mode = 'none'; }
+      else {
+        touchGesture.swipeCD -= dt;
+        const dx = fp.x - touchGesture.x, dy = fp.y - touchGesture.y, d = Math.hypot(dx, dy);
+        if (d >= 14) {
+          touchGesture.x = fp.x; touchGesture.y = fp.y;
+          if (touchGesture.swipeCD <= 0 && !p.shellUp && p.lockT <= 0) {
+            touchGesture.swipeCD = .16;                       // 一次滑动最多挥一刀
+            player.face = fp.x >= player.x ? 1 : -1;
+            meleeAttack();
+            handAct = .5;
+          }
+        }
+      }
     }
     if (mouse.fireR) { mouse.fireR = false; if (!p.shellUp) castSelected(); }
     combatArt.tick(dt);  // 松开右键：发远程
@@ -6072,6 +6111,20 @@ function drawFx() {
     ctx.strokeStyle = 'rgba(200,240,255,.85)'; ctx.lineWidth = 1.6;
     const rr = 11 + Math.sin(performance.now() * .01) * 2;
     ctx.beginPath(); ctx.arc(touchAim.x - camera.x, touchAim.y - camera.y, rr, 0, TAU); ctx.stroke();
+    // 已按住满 1 秒：进入「滑动式攻击」模式，画一圈会转的提示圈
+    if (touchGesture.mode === 'swipe') {
+      const gx = touchAim.x - camera.x, gy = touchAim.y - camera.y;
+      const sw = Math.sin(performance.now() * .012);
+      ctx.strokeStyle = 'rgba(255,215,140,.9)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(gx, gy, 22 + sw * 3, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,215,140,.55)'; ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        const a = performance.now() * .006 + i * Math.PI / 2;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 30, a - .5, a + .5);
+        ctx.stroke();
+      }
+    }
   } else if (autoAim.has) {
     // iPad：没有准星，只给自动瞄准的目标套一个很淡的方框，让你知道这一下会打谁
     ctx.strokeStyle = 'rgba(160,225,255,.5)'; ctx.lineWidth = 1.4;
@@ -6468,7 +6521,6 @@ const SET_ROWS = [
   { id: 'tutorial', label: '新手引导', en: 'Tutorial', hint: '点一下重播新手引导（不写 seen，重开后还会弹）', hintEn: 'Click to replay the tutorial from step 1 (does not set the seen flag)' },
   { id: 'duo', label: '双人分控', en: 'Two-player split', hint: '腿位：方向键/Space/Shift ｜ 手位：鼠标/Q/1~9', hintEn: 'Feet: arrows / Space / Shift ｜ Hands: mouse / Q / 1~9' },
   { id: 'diff', label: '难度', en: 'Difficulty', hint: '易 / 中 / 难（中 = 原来的手感，默认）', hintEn: 'Easy / Normal / Hard (Normal = original feel, default)' },
-  // 官方版不显示测试关卡跳转
   { id: 'fx', label: '特效强度', en: 'Effects level', hint: '满级（默认，光效最猛）/ 标准 / 精简', hintEn: 'Max (default, loudest) / Standard / Lite' },
   { id: 'hud', label: '技能栏位置', en: 'Skill bar layout', hint: '技能栏与武器栏放哪、谁在上（点头切换）', hintEn: 'Which bar goes where, and which one sits on top (click to cycle)' },
   { id: 'order', label: '远程技能排序', en: 'Ranged order', hint: '点开：先点一格，再点另一格就交换（1~9 跟着走）', hintEn: 'Open it: click one slot, then another, to swap them (1~9 follow)' },
@@ -6480,7 +6532,6 @@ const SET_ROWS = [
   { id: 'reset', label: '重新开始（清空存档）', en: 'Start over (erase save)', hint: '技能 / 皮肤 / 关卡进度 / 金币 全部删除，会先弹窗确认', hintEn: 'Erases skills, skins, level progress and coins — asks first' },
   { id: 'close', label: '返回游戏', en: 'Resume game', hint: 'Esc 也可关闭', hintEn: 'Esc also closes' },
 ];
-if (window.XZ_OFFICIAL) { const _i = SET_ROWS.findIndex(r => r.id === 'level'); if (_i >= 0) SET_ROWS.splice(_i, 1); }
 function setRowRect(i) { return { x: SP.x + 24, y: SP.rowY + i * (SP.rowH + SP.rowGap), w: SP.w - 48, h: SP.rowH }; }
 function gearHit(x, y) { return x > VW - 60 && x < VW - 16 && y > 12 && y < 56; }
 // 语言按钮（右上角，齿轮左边）：点一下就在 中文 / English 之间切
@@ -6571,47 +6622,10 @@ function orderClick(x, y) {
   if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) { orderEdit = null; orderSel = -1; return true; }
   return true;
 }
-// 测试选关（作弊）面板：点哪关就直接跳过去
-const LP = { w: 568, h: 178, x: 196, y: 182 };
 function lpChipRect(i) {
   const cols = 4, cw = 122, chh = 46, gx2 = 12, gy2 = 10;
   const left = LP.x + (LP.w - (cols * cw + (cols - 1) * gx2)) / 2;
   return { x: left + (i % cols) * (cw + gx2), y: LP.y + 68 + Math.floor(i / cols) * (chh + gy2), w: cw, h: chh };
-}
-function levelPickClick(x, y) {
-  if (x < LP.x || x > LP.x + LP.w || y < LP.y || y > LP.y + LP.h) { levelPick = false; return; }
-  for (let i = 0; i < LEVELS.length; i++) {
-    const r = lpChipRect(i);
-    if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) { jumpToLevel(i); return; }
-  }
-}
-function drawLevelPanel() {
-  ctx.fillStyle = 'rgba(3,6,12,.74)'; ctx.fillRect(0, 0, VW, VH);
-  ctx.fillStyle = 'rgba(12,22,38,.98)'; ctx.fillRect(LP.x, LP.y, LP.w, LP.h);
-  ctx.strokeStyle = 'rgba(255,196,120,.55)'; ctx.lineWidth = 1.5;
-  ctx.strokeRect(LP.x + .5, LP.y + .5, LP.w - 1, LP.h - 1);
-  ctx.fillStyle = 'rgba(255,196,120,.1)'; ctx.fillRect(LP.x, LP.y, LP.w, 54);
-  ctx.fillStyle = '#ffe0b8'; ctx.font = '700 17px "Microsoft YaHei"';
-  ctx.fillText(T('测试 · 选关（作弊）', 'TEST · LEVEL SELECT (CHEAT)'), LP.x + 22, LP.y + 25);
-  ctx.fillStyle = 'rgba(232,204,176,.66)'; ctx.font = '11px "Microsoft YaHei"';
-  ctx.fillText(T('点一关直接跳过去：满血、重刷这关，牢门在你背后关上',
-    'Click a level to jump straight there: full HP, fresh waves, door slams behind you'), LP.x + 22, LP.y + 43);
-  for (let i = 0; i < LEVELS.length; i++) {
-    const r = lpChipRect(i), lv = LEVELS[i], cur = i === run.level;
-    const hov = mouse.x > r.x && mouse.x < r.x + r.w && mouse.y > r.y && mouse.y < r.y + r.h;
-    ctx.fillStyle = cur ? 'rgba(86,132,186,.85)' : hov ? 'rgba(44,84,132,.8)' : 'rgba(16,28,46,.8)';
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-    ctx.strokeStyle = cur ? 'rgba(180,225,255,.95)' : hov ? 'rgba(160,220,255,.7)' : 'rgba(90,130,175,.35)';
-    ctx.lineWidth = 1; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
-    ctx.fillStyle = cur ? '#eaf6ff' : '#cfe6ff'; ctx.font = '700 11px "Microsoft YaHei"';
-    ctx.fillText(String(i + 1), r.x + 9, r.y + 16);
-    if (cur) {
-      ctx.fillStyle = 'rgba(255,215,140,.92)'; ctx.textAlign = 'right';
-      ctx.fillText(T('当前', 'NOW'), r.x + r.w - 8, r.y + 16); ctx.textAlign = 'left';
-    }
-    ctx.fillStyle = cur ? '#dff2ff' : 'rgba(190,215,240,.92)'; ctx.font = '700 12px "Microsoft YaHei"';
-    ctx.fillText(tr(lv.name), r.x + 9, r.y + 36, r.w - 18);
-  }
 }
 
 
@@ -6658,6 +6672,11 @@ function settingsClick(x, y) {
     return;
   }
   if (IPAD_HINT.on) { if (ipadHintClick(x, y)) saveSettings(); return; }   // 提示卡开着：只认卡上两个按钮
+  // 面板外面 → 直接关掉（iPad 上点一下别处就回到游戏，不用去找「返回游戏」按钮）
+  if (x < SP.x || x > SP.x + SP.w || y < SP.y || y > SP.y + SP.h) {
+    settingsOpen = false; levelPick = false; orderEdit = null;
+    return;
+  }
   if (orderEdit) { orderClick(x, y); return; }
   if (levelPick) { levelPickClick(x, y); return; }
   for (let i = 0; i < SET_ROWS.length; i++) {
@@ -6771,6 +6790,7 @@ function drawSettings() {
 // ── 新手引导的两种卡：开局引导卡 + 战斗中分步小卡 ──────────────────
 function drawTutCard() {
   const T2 = (cn, en) => T(cn, en);
+  const en = settings.lang === 'en';
   ctx.fillStyle = 'rgba(2,5,10,.62)'; ctx.fillRect(0, 0, VW, VH);
   ctx.fillStyle = 'rgba(10,20,36,.97)'; ctx.fillRect(TC.x, TC.y, TC.w, TC.h);
   ctx.strokeStyle = 'rgba(150,210,255,.75)'; ctx.lineWidth = 1.5;
@@ -6778,39 +6798,54 @@ function drawTutCard() {
   ctx.fillStyle = 'rgba(140,205,255,.12)'; ctx.fillRect(TC.x, TC.y, TC.w, 52);
   ctx.fillStyle = 'rgba(255,206,110,.5)'; ctx.fillRect(TC.x, TC.y + 52, TC.w, 1);
   ctx.fillStyle = '#eaf6ff'; ctx.font = '900 24px "Microsoft YaHei"'; ctx.textAlign = 'left';
-  ctx.fillText('TUTORIAL', TC.x + 34, TC.y + 35);
-  ctx.fillStyle = 'rgba(160,205,240,.65)'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'right';
-  ctx.fillText(T2('新手引导 · 8 步', '8 STEPS'), TC.x + TC.w - 34, TC.y + 34);
+  ctx.fillText(T2('TUTORIAL · 键位', 'TUTORIAL · CONTROLS'), TC.x + 30, TC.y + 35);
+  ctx.fillStyle = 'rgba(255,196,120,.9)'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'right';
+  ctx.fillText(T2('必读 · 不能跳过', 'REQUIRED · CANNOT SKIP'), TC.x + TC.w - 30, TC.y + 34);
   ctx.textAlign = 'left';
-  const lines = settings.lang === 'en'
-    ? ['Clear every cell of the hall, then walk through the gate on the right.',
-       'The boss behind it drops a permanent power that sticks with you.',
-       'Eight quick prompts, one action each — they never pause the fight.']
-    : ['清光每个牢厅，然后走进右边那扇门。',
-       '关底 Boss 会掉一个永久能力，学会就一直跟着你。',
-       '8 个小提示，每步只要你做一次动作，不打断战斗。'];
-  ctx.font = '13.5px "Microsoft YaHei"';
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillStyle = i === 0 ? '#d8ecff' : 'rgba(170,205,235,.78)';
-    ctx.fillText(lines[i], TC.x + 34, TC.y + 84 + i * 24);
-  }
-  ctx.fillStyle = 'rgba(150,185,215,.55)'; ctx.font = '11.5px "Microsoft YaHei"';
-  ctx.fillText(T2('随时可以按 Esc 进设置里重播', 'Replay it any time from Settings (Esc)'), TC.x + 34, TC.y + TC.h - 96);
-  // 两个按钮：Start / Skip tutorial
-  const btns = [[T2('开始 · Start', 'Start'), true], [T2('跳过引导 · Skip tutorial', 'Skip tutorial'), false]];
-  for (let k = 0; k < 2; k++) {
-    const b = tutBtnRect(k), acc = btns[k][1];
-    const hv = mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
-    ctx.fillStyle = acc ? (hv ? 'rgba(74,150,220,.95)' : 'rgba(46,108,172,.9)') : (hv ? 'rgba(40,72,110,.85)' : 'rgba(20,36,58,.8)');
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = acc ? 'rgba(170,230,255,.95)' : 'rgba(110,150,195,.55)'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
-    ctx.fillStyle = acc ? '#f4fbff' : 'rgba(200,225,245,.85)';
-    ctx.font = acc ? '900 17px "Microsoft YaHei"' : '700 14px "Microsoft YaHei"';
-    ctx.textAlign = 'center';
-    ctx.fillText(btns[k][0], b.x + b.w / 2, b.y + 31);
-    ctx.textAlign = 'left';
-  }
+  // 键位一览：PC 和 iPad 各自一份，按当前模式显示
+  const iPadK = ipadMode();
+  const rows = iPadK
+    ? [['左下按键', 'Bottom-left keys', '← → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 射击',
+        '←/→ walk · Jump / Dash / Melee / Shield / Swap / Shoot'],
+       ['技能 1~3', 'Skills 1~3', '左下第二排点一下 = 直接施放那个技能',
+        'Second bottom row: tap to cast that skill instantly'],
+       ['战场手势', 'Battlefield gestures', '点一下＝挥刀 · 按住＝连射 · 按住 1 秒再滑＝滑动攻击',
+        'Tap = slash · hold = auto-fire · hold 1s then slide = swipe attack'],
+       ['移动画面', 'Move the view', '1 秒内直接滑＝拖动画面（不是攻击）',
+        'Slide within 1s = drag the view (not an attack)'],
+       ['设置', 'Settings', '右上齿轮点一下就开；点面板外面一下就关',
+        'Gear at top-right opens it; tap anywhere outside to close']]
+    : [['移动', 'Move', 'A / D 左右走 · Space（或 W/↑）跳 · Shift 冲刺',
+        'A / D walk · Space (or W/↑) jump · Shift dash'],
+       ['近战', 'Melee', '左键挥刀 · 滚轮换 6 把武器 · 第三斩放剑气',
+        'LMB swings · wheel swaps the 6 blades · 3rd hit sends a wave'],
+       ['射击', 'Shoot', 'Q 灵矢（按住连射）· 右键按住瞄准、松开发射',
+        'Q fires the bolt (hold = auto-fire) · hold RMB to aim, release to fire'],
+       ['技能', 'Skills', '数字键 1~9 直接施放 · F 举盾（正面挡弹）',
+        'Keys 1~9 cast directly · F raises the shield (blocks frontal shots)'],
+       ['其它', 'Else', 'Esc / 右上齿轮 设置 · L 中英切换 · Enter 确认 / 重来',
+        'Esc / top-right gear = settings · L switches language · Enter = confirm / retry']];
+  rows.forEach((r, i) => {
+    const y = TC.y + 84 + i * 46;
+    ctx.fillStyle = 'rgba(120,185,255,.16)'; ctx.fillRect(TC.x + 24, y - 4, TC.w - 48, 40);
+    ctx.fillStyle = '#8fd6ff'; ctx.font = '700 13px "Microsoft YaHei"';
+    ctx.fillText(T2(r[0], r[1]), TC.x + 34, y + 14);
+    ctx.fillStyle = '#dceeff'; ctx.font = '12.5px "Microsoft YaHei"';
+    ctx.fillText(en ? r[3] : r[2], TC.x + 150, y + 14);
+  });
+  ctx.fillStyle = 'rgba(255,206,110,.85)'; ctx.font = '700 12px "Microsoft YaHei"';
+  ctx.fillText(T2('接下来 8 步：每一步真的做了那个动作才会前进（不打断战斗）。',
+    'Then 8 steps: each advances only when you actually do that action (the fight keeps going).'),
+    TC.x + 30, TC.y + 84 + rows.length * 46 + 6);
+  const b0 = tutBtnRect(0);
+  const hv = mouse.x > b0.x && mouse.x < b0.x + b0.w && mouse.y > b0.y && mouse.y < b0.y + b0.h;
+  ctx.fillStyle = hv ? 'rgba(74,150,220,.95)' : 'rgba(46,108,172,.9)';
+  ctx.fillRect(b0.x, b0.y, b0.w, b0.h);
+  ctx.strokeStyle = 'rgba(170,230,255,.95)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(b0.x + .5, b0.y + .5, b0.w - 1, b0.h - 1);
+  ctx.fillStyle = '#f4fbff'; ctx.font = '900 18px "Microsoft YaHei"'; ctx.textAlign = 'center';
+  ctx.fillText(T2('我学会了 · 开始', 'GOT IT · START'), b0.x + b0.w / 2, b0.y + 32);
+  ctx.textAlign = 'left';
 }
 function drawTutStepCard() {
   const s = TUT_STEPS[tut.step];
@@ -7208,7 +7243,16 @@ function touchRelease(ev) {
   if (fp) {                                    // 战场上抬起手指：短按 = 朝那挥一刀；长按 = 停火
     fieldPts.delete(ev.pointerId);
     if (touchAim.id === ev.pointerId) touchAim.has = false;
-    if (performance.now() - fp.t0 < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) {
+    const nowMs = performance.now();
+    const held = nowMs - fp.t0;
+    const wasPan = touchGesture.mode === 'pan' && touchGesture.id === ev.pointerId;
+    const wasSwipe = touchGesture.mode === 'swipe' && touchGesture.id === ev.pointerId;
+    if (touchGesture.id === ev.pointerId) touchGesture.mode = 'none';
+    if (wasPan) return;                        // 移动画面：抬手不算攻击
+    if (wasSwipe) return;                      // 滑动式攻击：攻击已经在滑动时打出去了
+    // 按住满 1 秒（即便低帧率下计时没跟上）= 已经是滑动式攻击，抬手不再补一刀
+    if (held >= TOUCH_HOLD_MS) return;
+    if (held < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) {
       // 极短的点按（按下即抬）也强制朝手指方向，不依赖自动瞄准
       touchAim.x = fp.x; touchAim.y = fp.y; touchAim.has = true;
       player.face = fp.x >= player.x ? 1 : -1;
@@ -7223,6 +7267,7 @@ function touchRelease(ev) {
   touchUp(b);
 }
 cvs.addEventListener('pointerdown', ev => {
+  if (ev.pointerType !== 'mouse') lastTouchAt = performance.now();
   if (splash.active) { splashSkip(); ev.preventDefault(); return; }   // 启动动画：点一下跳过
   // 兜底：真手指（粗指针设备）第一次碰到画面，就自动切成 iPad 触控模式 —— 平板上没有键盘也没有鼠标
   if (!ipadMode() && ev.pointerType !== 'mouse' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
@@ -7251,7 +7296,7 @@ cvs.addEventListener('pointerdown', ev => {
     touchLit['slot' + s] = .2;
     return;
   }
-  // 其它区域：点是「朝那挥一刀」，按住不放是「朝那连射」
+  //  其它区域：点是「朝那挥一刀」，按住不放是「朝那连射」
   if (gearHit(p.x, p.y) || langHit(p.x, p.y)) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }  // 右上角齿轮/语言：纯 UI 点击
   if (run.phase === 'dead' || run.phase === 'win') {    // 没有键盘也要能重开：点一下画面 = Enter
     pressed.add('Enter');
@@ -7261,6 +7306,10 @@ cvs.addEventListener('pointerdown', ev => {
   fieldPts.set(ev.pointerId, { t0: performance.now(), x: p.x, y: p.y });
   touchAim.has = true; touchAim.id = ev.pointerId; touchAim.t0 = performance.now();
   touchAim.x = p.x + camera.x; touchAim.y = p.y + camera.y;
+  // 手势起点：先按住不动 1 秒 → 之后滑动是「滑动式攻击」；1 秒内就滑 → 「移动画面」
+  touchGesture.mode = 'press'; touchGesture.id = ev.pointerId;
+  touchGesture.sx = p.x; touchGesture.sy = p.y; touchGesture.x = p.x; touchGesture.y = p.y;
+  touchGesture.moved = 0; touchGesture.holdT = 0; touchGesture.swipeCD = 0; touchGesture.swipeDir = 0;
   try { cvs.setPointerCapture(ev.pointerId); } catch (e) { }
   return;
 });
@@ -7272,9 +7321,48 @@ cvs.addEventListener('pointermove', ev => {
   const p = toLogical(ev);
   fp.x = p.x; fp.y = p.y;
   touchAim.x = p.x + camera.x; touchAim.y = p.y + camera.y;
+  // 手势跟踪：未满 1 秒就滑动 → 移动画面（拖动视角）；满 1 秒后滑动 → 滑动式攻击
+  const heldMs = performance.now() - fp.t0;
+  if (touchGesture.mode === 'press' && touchGesture.id === ev.pointerId) {
+    const dx = p.x - touchGesture.sx, dy = p.y - touchGesture.sy;
+    const d = Math.hypot(dx, dy);
+    if (d > touchGesture.moved) touchGesture.moved = d;
+    touchGesture.x = p.x; touchGesture.y = p.y;
+    if (d > TOUCH_SLIDE_PX) {
+      if (heldMs >= TOUCH_HOLD_MS || touchGesture.holdT >= 1) {
+        touchGesture.mode = 'swipe'; touchGesture.swipeCD = 0;
+        touchGesture.x = p.x; touchGesture.y = p.y;
+        if (!player.shellUp && player.lockT <= 0) {
+          touchGesture.swipeCD = .16;
+          player.face = (p.x + camera.x) >= player.x ? 1 : -1;
+          meleeAttack(); handAct = .5;
+        }
+      } else {
+        touchGesture.mode = 'pan';
+        camera.x = clamp(camera.x - dx, 0, Math.max(0, ARENA.w - VW));
+        touchGesture.sx = p.x; touchGesture.sy = p.y;
+      }
+    }
+  } else if (touchGesture.mode === 'pan' && touchGesture.id === ev.pointerId) {
+    const dx = p.x - touchGesture.sx, dy = p.y - touchGesture.sy;
+    camera.x = clamp(camera.x - dx, 0, Math.max(0, ARENA.w - VW));
+    touchGesture.sx = p.x; touchGesture.sy = p.y;
+  } else if (touchGesture.mode === 'swipe' && touchGesture.id === ev.pointerId) {
+    // 满 1 秒后的滑动：立刻朝滑动方向挥一刀（不必等下一帧 update）
+    const dx = p.x - touchGesture.x, dy = p.y - touchGesture.y, d = Math.hypot(dx, dy);
+    if (d >= 14) {
+      touchGesture.x = p.x; touchGesture.y = p.y;
+      if (touchGesture.swipeCD <= 0 && !player.shellUp && player.lockT <= 0) {
+        touchGesture.swipeCD = .16;
+        player.face = (p.x + camera.x) >= player.x ? 1 : -1;
+        meleeAttack(); handAct = .5;
+      }
+    }
+  }
 });
 function clearTouchInput() {
   touchPts.clear(); fieldPts.clear(); touchAim.has = false; touchAim.id = null;
+  touchGesture.mode = 'none'; touchGesture.id = null; touchGesture.holdT = 0;
   vkeys.clear(); vpressed.clear(); vMelee=false;
 }
 addEventListener('blur', clearTouchInput);
@@ -7349,138 +7437,7 @@ requestAnimationFrame(loop);
 function ensureStarted() { if (selecting) beginRun(); }
 // 回归脚本用：默认跳过新手引导，别让一张卡把 play2d / levels8 卡住
 function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSkip(); ensureStarted(); }
-window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, camera,
-  // —— Boss 血量成长（每只关底 +1/7，整轮通关后 ×1.5/轮回，最多 2 段）
-  get siege() { return siege; }, bossHpK: () => bossHpK(), siegeK: () => siegeK(),
-  resetSiege: () => { siege = 0; saveSiege(); return siege; },
-  addSiege: () => { siege = Math.min(2, siege + 1); saveSiege(); return siege; },
-  settings, openSettings: () => settingsOpen,
-  // —— 设备操作模式（iPad 触控 / PC 鼠标）
-  get ctrl() { return settings.ctrl; }, ipad: () => ipadMode(), setCtrl: c => { settings.ctrl = c; saveSettings(); syncHint(); if (ipadMode()) ipadHintShow(); },
-  get ipadHint() { return IPAD_HINT.on; }, hideIpadHint: () => ipadHintHide(), ipadHintBtns: () => [0, 1].map(i => ipadHintBtnRect(i)),
-  touchBtns: () => TOUCH_BTNS.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
-  quickBtns: () => [0, 1, 2].map(i => quickRect(i)),
-  touchAt: (x, y) => { const b = touchAt(x, y); return b ? b.id : null; },
-  get autoAim() { return { has: autoAim.has, x: Math.round(autoAim.x), y: Math.round(autoAim.y) }; },
-  hurtPlayer: (d, srcX) => hurtPlayer(d, srcX),
-  get phase() { return run.phase; },
-  get touchAim() { return { has: touchAim.has, x: Math.round(touchAim.x), y: Math.round(touchAim.y) }; },
-  get aimAng() { return aimAngle(); },
-  setSettings: o => { Object.assign(settings, o); saveSettings(); syncHint(); },
-  toggleSettings: () => { settingsOpen = !settingsOpen; },
-  get duo() { return duoOn(); }, get coop() { return coop; },
-  get fx() { return fxK(); }, get fxName() { return fxLabel(); },
-  get legAct() { return legAct; }, get handAct() { return handAct; },
-  get selecting() { return selecting; }, get charIdx() { return charIdx; }, get selIdx() { return selIdx; },
-  get hazards() { return hazards; }, get pillars() { return hazards; },
-  get beams() { return beams; }, get tethers() { return tethers; },
-  get bossPhase() { const b = enemies.find(e => e.boss); return b ? (b.phase || 1) : 0; },
-  get fsT() { return fsT; }, get fsTxt() { return fsTxt; },
-  get order() { return settings.order.slice(); }, get morder() { return settings.morder.slice(); },
-  get orderEdit() { return orderEdit; },
-  moves: k => (BOSS_MOVES[k] || []).map(m => m.id),
-  pickSpecial: (k, dist, rr) => pickSpecial({ k, turret: k === 'hex' }, dist, rr),   // 测试用：直接问某只怪会挑哪招
-  pickMove: (k, ph, dist) => bossPickMove({ k, phase: ph || 1, reach: 150, shot: { tele: .5 }, mini: true }, dist || 400),
-  forceFs: (k, id) => {                     // 直接触发某招全屏招（测试用）
-    const e = enemies.find(x => x.k === k)
-      || { x: player.x + 220, y: FLOOR, h: 80, mini: true, k, telc: '255,90,120',
-           shot: { kind: 'ice', dmg: 20, speed: 320 } };
-    e.decis = id;
-    if (id === 'rain' || id === 'grid' || id === 'nova' || id === 'wall') fsWarn(e.telc || '255,90,120', fsLabelOf(id), 1.1);
-    bossFsCast(e, 0, e.shot);
-    return { id, fsT, fsTxt };
-  },
-  get blades() { return blades; },
-  get gate() { return { open: gate.open, state: gate.state, side: gate.side }; },
-  get picks() { return picks.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y) })); },
-  get dash() { return { t: player.dashT, cd: player.dashCD, face: player.face }; },
-  // —— Boss 技（七只关底各一招，打赢就学会，存在 localStorage 的 knight2d.perks）
-  get bossSkills() { return player.bs.slice(); },
-  bossSkillDefs: () => BOSS_SKILLS.map(s => ({ id: s.id, boss: s.boss, name: s.name, owner: s.owner,
-    todo: !!s.todo, impl: !!(window.BOSS_MODULES && window.BOSS_MODULES[s.id]) })),
-  learnBossSkill: id => bsLearn(id),
-  forgetBossSkill: id => { const i = player.bs.indexOf(id); if (i >= 0) { player.bs.splice(i, 1); bsSave(); return true; } return false; },
-  clearBossSkills: () => { player.bs = []; bsSave(); return true; },
-  get bsDmgK() { return bsDmgK(); },
-  // 下一刀近战实际会打的数（含 0.78 与 perkK，Boss 再叠 0.72 另算）——验收脚本用它证明成长曲线
-  get meleeDmg() { const m = meleeOf(meleeIdx); return Math.min(50, Math.max(1, Math.round(m.dmg[0] * .78 * perkK()))); },
-  get meleeIdx() { return meleeIdx; },
-  get meleeName() { return meleeOf(meleeIdx).name; },
-  get bsRangeK() { return bsRangeK(); },
-  CHAR: () => CH().name, select: i => { selIdx = clamp(i | 0, 0, CHARACTERS.length - 1); return selIdx; },
-  start: () => { splash.active = false; ensureStartedSkipTut(); return { level: run.level, char: CH().name }; },
-  // —— 启动动画（标题 + 作者）
-  skipSplash: () => { splashSkip(); return { active: splash.active, skipped: splash.skipped }; },
-  get splash() { return { active: splash.active, t: splash.t, dur: SPLASH_DUR, skipped: splash.skipped }; },
-  showSplash: () => { splash.t = 0; splash.active = true; splash.skipped = false; return true; },
-  // —— 新手引导 / Tutorial（knight2d.tutorialSeen）
-  skipTutorial: () => { tutSkip(); return { seen: tutSeen(), active: tut.active, card: tut.card }; },
-  setTutorialDone: v => { if (v === false) { tutClearSeen(); tut.active = false; tut.card = false; tut.done = false; return { seen: false }; } tutSkip(); return { seen: tutSeen() }; },
-  replayTutorial: () => { tutReplay(); return { active: tut.active, step: tut.step }; },
-  get tutorial() { return { card: tut.card, active: tut.active, step: tut.step, total: TUT_STEPS.length, done: tut.done, seen: tutSeen() }; },
-  tutorialStepNow: () => (TUT_STEPS[tut.step] ? TUT_STEPS[tut.step].id : null),
-  tutBtn: k => tutBtnRect(k),
-  setRows: () => SET_ROWS.map(r => r.id),
-  setRowRect: i => setRowRect(i),
-  rowIds: () => SET_ROWS.map(r => r.id),
-  resetBtns: () => [0, 1].map(i => resetBtnRect(i)), resetDlg: () => resetDlgRect(), get resetConfirm() { return resetConfirm; }, wipeSave: () => wipeSave(),
-  setActs: (a, b) => { legAct = a; handAct = b; },
-  spawn: (k, x, y) => spawnAt(k, x, y, L().plats[0], 1),
-  get shakeAmp() { return Math.min(7, shake) * shakeK(); },
-  get shakeRaw() { return shake; },
-  get blinkN() { return blinkN; },
-  get texts() { return texts.map(t => t.s); },
-  giant: () => {
-    const g = enemies.find(e => e.giant);
-    return g ? { k: g.k, x: g.x, y: g.y, headY: g.headY, headUp: g.headUp, headR: g.headR,
-      hp: g.hp, maxhp: g.maxhp, phase: g.phase || 1, blinkT: g.blinkT, slamT: g.slamT,
-      giant: !!g.giant, headOnly: !!g.headOnly, name: g.name } : null;
-  },
-  forceMove: (id, k) => {                 // 直接让 Boss 出某招（测试用，非全屏招也行）
-    const e = (k && enemies.find(x => x.k === k)) || enemies.find(x => x.boss);
-    if (!e) return null;
-    e.blinkT = 99; e.hitDone = false; e.state = 'tele'; e.decis = id; e.atkT = .06;
-    return { id, k: e.k };
-  },
-  blink: k => {                           // 直接让某个 Boss 瞬移一次（测试用）
-    const e = (k && enemies.find(x => x.k === k)) || enemies.find(x => x.boss);
-    if (!e) return null;
-    bossBlink(e);
-    return { k: e.k, x: e.x, y: e.y, gap: Math.abs(e.x - player.x), n: blinkN };
-  },
-  hit: p => impact(p),
-  dmg: (i, d, kx, headOk) => {                    // 直接对第 i 只怪造成伤害（测试格挡/自爆用）
-    const e = enemies[i | 0];
-    if (!e) return null;
-    damageEnemy(e, d, kx || 0, true, !!headOk);
-    return { k: e.k, hp: Math.round(e.hp), maxhp: e.maxhp, dead: !!e.dead };
-  },
-  box: () => ({ x: player.x, y: player.y }) };
-window.__start = () => { ensureStarted(); return { level: run.level, char: CH().name }; };
-window.__select = i => { selIdx = clamp(i | 0, 0, CHARACTERS.length - 1); return selIdx; };
-window.__cast = () => { ensureStarted(); castSelected(); };
-window.__pick = i => { ensureStarted(); selectSlot(i); };
-window.__aim = (x, y) => { mouse.x = x; mouse.y = y; };
-window.__level = i => {
-  ensureStarted();
-  const lv = clamp(i | 0, 0, LEVELS.length - 1);
-  enemies = []; run.level = lv; run.wave = 0; run.phase = 'intro'; run.t = 0;
-  player.x = 260; player.y = LEVELS[lv].plats[0].y; player.vy = 0; player.grounded = true;
-  camera.x = 0; camera.y = 0; player.cd = new Array(SKILLS.length).fill(0); player.ult = 100;
-  hazards.length = 0; beams.length = 0; tethers.length = 0;
-};
-window.__jump = () => { ensureStarted(); player.vy = -JUMP_V; player.grounded = false; player.jumpT = 0; player.cutDone = true; };
-// 排序钩子：__order(a,b) 交换远程第 a/b 格（0 起），__morder 交换近战，__orderReset 还原
-window.__order = (a, b) => swapOrder('skill', a | 0, b | 0);
-window.__morder = (a, b) => swapOrder('melee', a | 0, b | 0);
-window.__orderReset = () => {
-  settings.order = DEFAULT_SORDER.slice(); settings.morder = DEFAULT_MORDER.slice(); saveSettings();
-};
-window.__orderPanel = which => {
-  settingsOpen = true; orderEdit = which === 'melee' ? 'melee' : which === 'skill' ? 'skill' : null; orderSel = -1;
-  return { settingsOpen, orderEdit };
-};
-window.__skillAt = i => { const s = skillOf(i | 0); return { name: s.name, cd: player.cd[settings.order[i | 0]] }; };
+
 
 // ══════════════════════════════════════════
 // 它们只往 window.BOSS_MODULES 注册行为；伤害/射程/命中/放灵矢/每次出手这些回调入口在文件上半部分的骨架里
@@ -8073,7 +8030,6 @@ window.__skillAt = i => { const s = skillOf(i | 0); return { name: s.name, cd: p
   var lastLevel = -1;
   var M5 = { dogs: dogs };
   M5.kill = function (i) { if (dogs[i]) killDog(dogs[i]); return dogs[i] ? dogs[i].coolT : null; };   // 测试/截图用：直接让某只狗进 CD
-  window.__M5 = M5;
 
   // ── 狗的创建 / 重置 ────────────────────────────────────────────
   function makeDog(slot) {
@@ -8568,14 +8524,6 @@ window.__skillAt = i => { const s = skillOf(i | 0); return { name: s.name, cd: p
     reset: reset
   };
 
-  // 调试钩子：harness 读取同屏陨石数 / 着火怪
-  window.__M6 = {
-    meteors: meteors,
-    burning: function () {
-      return enemies.filter(function (e) { return !e.dead && e.bsBurn; })
-        .map(function (e) { return { x: Math.round(e.x), hp: Math.round(e.hp), rate: +e.bsBurn.rate.toFixed(2) }; });
-    }
-  };
 
   (window.BOSS_MODULES = window.BOSS_MODULES || {})['abyss'] = MOD;
 })();
@@ -8703,16 +8651,6 @@ window.__skillAt = i => { const s = skillOf(i | 0); return { name: s.name, cd: p
     reset: M7_reset
   };
 
-  // 调试钩子：自测读发射数 / 命中记录 / 同屏进行中的秒杀弹数
-  window.__M7 = {
-    get fires() { return M7_fires; },
-    get hits() { return M7_hits.slice(); },
-    active: function () {
-      var n = 0;
-      for (var i = 0; i < M7_flight.length; i++) if (M7_alive(M7_flight[i])) n++;
-      return n;
-    }
-  };
 
   (window.BOSS_MODULES = window.BOSS_MODULES || {})['ferryman'] = MOD;
 })();
