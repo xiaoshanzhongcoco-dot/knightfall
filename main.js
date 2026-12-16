@@ -421,6 +421,7 @@ function hookText(c) {
 syncHint();
 hookText(ctx); hookText(pctx);
 let settingsOpen = false;
+let resetConfirm = false;   // “重新开始”二次确认弹窗
 let levelPick = false;                   // 测试选关面板
 let orderEdit = null, orderSel = -1;     // 排序子面板：'skill' | 'melee' | null；orderSel 选中格
 
@@ -2878,7 +2879,8 @@ function update(dt) {
     }
   }
   // ── 设置面板：打开时暂停世界
-  if (!selecting && tapped('Escape')) { if (settingsOpen && orderEdit) orderEdit = null;      // 先关排序子面板
+  if (!selecting && tapped('Escape')) { if (settingsOpen && resetConfirm) { resetConfirm = false; pressed.clear(); return; }
+    if (settingsOpen && orderEdit) orderEdit = null;      // 先关排序子面板
     else settingsOpen = !settingsOpen;
     mouse.clicked = false; mouse.dash = false; mouse.next = false;
   }
@@ -6466,7 +6468,7 @@ const SET_ROWS = [
   { id: 'tutorial', label: '新手引导', en: 'Tutorial', hint: '点一下重播新手引导（不写 seen，重开后还会弹）', hintEn: 'Click to replay the tutorial from step 1 (does not set the seen flag)' },
   { id: 'duo', label: '双人分控', en: 'Two-player split', hint: '腿位：方向键/Space/Shift ｜ 手位：鼠标/Q/1~9', hintEn: 'Feet: arrows / Space / Shift ｜ Hands: mouse / Q / 1~9' },
   { id: 'diff', label: '难度', en: 'Difficulty', hint: '易 / 中 / 难（中 = 原来的手感，默认）', hintEn: 'Easy / Normal / Hard (Normal = original feel, default)' },
-  { id: 'level', label: '测试 · 选关', en: 'Test · Level select', hint: '直接跳到任意一关（作弊，自己测试用）', hintEn: 'Jump straight to any level (cheat, for testing)' },
+  // 官方版不显示测试关卡跳转
   { id: 'fx', label: '特效强度', en: 'Effects level', hint: '满级（默认，光效最猛）/ 标准 / 精简', hintEn: 'Max (default, loudest) / Standard / Lite' },
   { id: 'hud', label: '技能栏位置', en: 'Skill bar layout', hint: '技能栏与武器栏放哪、谁在上（点头切换）', hintEn: 'Which bar goes where, and which one sits on top (click to cycle)' },
   { id: 'order', label: '远程技能排序', en: 'Ranged order', hint: '点开：先点一格，再点另一格就交换（1~9 跟着走）', hintEn: 'Open it: click one slot, then another, to swap them (1~9 follow)' },
@@ -6475,8 +6477,10 @@ const SET_ROWS = [
   { id: 'aim', label: '瞄准虚线', en: 'Aim guide line', hint: '角色到准星的虚线', hintEn: 'Dashed line from knight to cursor' },
   { id: 'shake', label: '震动强度', en: 'Screen shake', hint: '强 / 标准 / 轻微 / 关（改小可护眼）', hintEn: 'Strong / Standard / Lite / Off (lower it to rest your eyes)' },
   { id: 'lang', label: '语言', en: 'Language', hint: '中文 / English（右上角按钮或按 L 也能切）', hintEn: '中文 / English (top-right button or L also switches)' },
+  { id: 'reset', label: '重新开始（清空存档）', en: 'Start over (erase save)', hint: '技能 / 皮肤 / 关卡进度 / 金币 全部删除，会先弹窗确认', hintEn: 'Erases skills, skins, level progress and coins — asks first' },
   { id: 'close', label: '返回游戏', en: 'Resume game', hint: 'Esc 也可关闭', hintEn: 'Esc also closes' },
 ];
+if (window.XZ_OFFICIAL) { const _i = SET_ROWS.findIndex(r => r.id === 'level'); if (_i >= 0) SET_ROWS.splice(_i, 1); }
 function setRowRect(i) { return { x: SP.x + 24, y: SP.rowY + i * (SP.rowH + SP.rowGap), w: SP.w - 48, h: SP.rowH }; }
 function gearHit(x, y) { return x > VW - 60 && x < VW - 16 && y > 12 && y < 56; }
 // 语言按钮（右上角，齿轮左边）：点一下就在 中文 / English 之间切
@@ -6611,7 +6615,48 @@ function drawLevelPanel() {
 }
 
 
+function wipeSave() {
+  for (const k of ['knight2d.perks', 'knight2d.wallet', 'knight2d.char', 'knight2d.skins.v1', 'knight2d.mage-trades.v1', 'knight2d.siege', 'knight2d.tutorialSeen', 'knight2d.checkpoint.v1']) {
+    try { localStorage.removeItem(k); } catch (e) { }
+  }
+  try { localStorage.setItem('knight2d.wiped', '1'); } catch (e) { }
+  location.reload();
+}
+function resetDlgRect() { const w = Math.min(520, VW - 80), h = 236; return { x: (VW - w) / 2, y: (VH - h) / 2, w, h }; }
+function resetBtnRect(k) { const r = resetDlgRect(); const w = 190, h = 42; return { x: r.x + (k ? r.w - 24 - w : 24), y: r.y + r.h - 62, w, h }; }
+function drawResetConfirm() {
+  const r = resetDlgRect();
+  ctx.fillStyle = 'rgba(2,4,8,.86)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(24,14,20,.98)'; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = 'rgba(255,120,140,.75)'; ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+  ctx.fillStyle = '#ffd0d8'; ctx.font = '700 20px "Microsoft YaHei"';
+  ctx.fillText(T('确定要重新开始吗？', 'Start over from scratch?'), r.x + 26, r.y + 40);
+  ctx.font = '13px "Microsoft YaHei"'; ctx.fillStyle = '#c9b9c0';
+  ctx.fillText(T('这一步会永久删除：', 'This permanently erases:'), r.x + 26, r.y + 70);
+  ctx.fillStyle = '#ffafb8';
+  ctx.fillText(T('· 所有 Boss 技能（七技全清）', '· every boss skill you learned'), r.x + 26, r.y + 94);
+  ctx.fillText(T('· 所有皮肤 / 已解锁角色 / 法师交易', '· all skins, unlocked characters and mage trades'), r.x + 26, r.y + 114);
+  ctx.fillText(T('· 全部关卡进度、轮回层数、金币水晶钻石', '· all level progress, run count and coins / crystals / diamonds'), r.x + 26, r.y + 134);
+  ctx.fillStyle = '#8f7f88'; ctx.fillText(T('删掉就找不回来了。', 'There is no undo.'), r.x + 26, r.y + 158);
+  const labels = [T('取消', 'Cancel'), T('确认清空 · Erase', 'Erase everything')];
+  for (let k = 0; k < 2; k++) {
+    const b = resetBtnRect(k), hv = mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
+    ctx.fillStyle = k ? (hv ? 'rgba(190,50,70,.95)' : 'rgba(120,30,44,.9)') : (hv ? 'rgba(40,80,130,.9)' : 'rgba(16,28,46,.9)');
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = k ? 'rgba(255,140,160,.8)' : 'rgba(120,175,230,.55)'; ctx.lineWidth = 1;
+    ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
+    ctx.fillStyle = '#f2eef0'; ctx.font = '700 14px "Microsoft YaHei"'; ctx.textAlign = 'center';
+    ctx.fillText(labels[k], b.x + b.w / 2, b.y + 27); ctx.textAlign = 'left';
+  }
+}
 function settingsClick(x, y) {
+  if (resetConfirm) {
+    const c0 = resetBtnRect(0), c1 = resetBtnRect(1);
+    const hit = (b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
+    if (hit(c1)) { resetConfirm = false; wipeSave(); return; }
+    if (hit(c0)) resetConfirm = false;
+    return;
+  }
   if (IPAD_HINT.on) { if (ipadHintClick(x, y)) saveSettings(); return; }   // 提示卡开着：只认卡上两个按钮
   if (orderEdit) { orderClick(x, y); return; }
   if (levelPick) { levelPickClick(x, y); return; }
@@ -6622,6 +6667,7 @@ function settingsClick(x, y) {
     if (id === 'ctrl') cycleCtrl();
     if (id === 'tutorial') { tutReplay(); return; }   // 重播：立刻从头开始，且不写 seen 标记
     if (id === 'duo') { settings.duo = !duoOn(); syncHint(); }
+    if (id === 'reset') { resetConfirm = true; return; }
     if (id === 'diff') cycleDiff();
     if (id === 'level') { levelPick = true; orderSel = -1; }
     if (id === 'fx') cycleFx();
@@ -6638,6 +6684,7 @@ function settingsClick(x, y) {
   }
 }
 function drawSettings() {
+  if (resetConfirm) { drawResetConfirm(); return; }
   ctx.fillStyle = 'rgba(3,6,12,.82)'; ctx.fillRect(0, 0, VW, VH);
   // 面板
   ctx.fillStyle = 'rgba(12,22,38,.96)';
@@ -6693,6 +6740,9 @@ function drawSettings() {
     } else if (row.id === 'lang') {
       ctx.fillStyle = '#9fe8ff'; ctx.font = '700 15px "Microsoft YaHei"'; ctx.textAlign = 'right';
       ctx.fillText(settings.lang === 'en' ? 'English' : '中文', r.x + r.w - 14, r.y + 20); ctx.textAlign = 'left';
+    } else if (row.id === 'reset') {
+      ctx.fillStyle = '#ff8fa0'; ctx.font = '700 12px "Microsoft YaHei"'; ctx.textAlign = 'right';
+      ctx.fillText(T('▸ 清空', '▸ wipe'), r.x + r.w - 14, r.y + 20); ctx.textAlign = 'left';
     } else if (row.id === 'order' || row.id === 'morder') {
       const first = tr(row.id === 'order' ? skillOf(0).name : meleeOf(0).name);
       ctx.fillStyle = '#9fe8ff'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'right';
@@ -7372,6 +7422,8 @@ window.__dbg = { player, run, LEVELS, get enemies() { return enemies; }, mouse, 
   tutBtn: k => tutBtnRect(k),
   setRows: () => SET_ROWS.map(r => r.id),
   setRowRect: i => setRowRect(i),
+  rowIds: () => SET_ROWS.map(r => r.id),
+  resetBtns: () => [0, 1].map(i => resetBtnRect(i)), resetDlg: () => resetDlgRect(), get resetConfirm() { return resetConfirm; }, wipeSave: () => wipeSave(),
   setActs: (a, b) => { legAct = a; handAct = b; },
   spawn: (k, x, y) => spawnAt(k, x, y, L().plats[0], 1),
   get shakeAmp() { return Math.min(7, shake) * shakeK(); },
