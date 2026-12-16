@@ -1,14 +1,20 @@
 'use strict';
 (() => {
-  const make = (base, name, sub, hp, dmg, spd, cd, colors) => ({
+  // 六位骑士 = 六套骨架 / 装备 / 头型（不只是换颜色）：
+  //   crest 苍蓝 · hood 霜誓 · horn 赤誓 · scout 岚影(兜帽游侠+轻甲+绿披风) · aegis 曜金(塔肩巨盾重甲) · sage 暮紫(法师兜帽+法杖环+长袍)
+  // build：lean / mid / heavy 决定体型骨架（肩宽、胸围、腿长、头部比例）
+  const make = (base, name, sub, hp, dmg, spd, cd, colors, look) => ({
     ...base, name, sub, hp, dmg, spd, cd, trim: colors.trim, glow: colors.glow,
     passive: base.passive, bio: sub,
-    skin: { ...base.skin, ...colors.skin }
+    skin: { ...base.skin, ...colors.skin, ...(look || {}) }
   });
   CHARACTERS.push(
-    make(CHARACTERS[1], '岚影骑士', '疾行 · 青岚', 150, .97, 1.2, .88, {trim:'#84efca',glow:'96,230,190',skin:{armL:'#558f83',armM:'#285c58',armD:'#122f37',helm:'#285c58',helmTop:'#74b8a2',cape:'#102c33',capeIn:'100,235,195',echo:'100,235,195',eye:'175,255,220',tabard:'#183e3c',trim:'#b6e2b3',emblem:'#b6e2b3'}}),
-    make(CHARACTERS[2], '曜金骑士', '守御 · 金辉', 195, 1.08, .96, 1, {trim:'#ffd588',glow:'255,205,110',skin:{armL:'#9a7946',armM:'#60513b',armD:'#302820',helm:'#62523b',helmTop:'#bf9c5b',cape:'#292016',capeIn:'255,200,105',echo:'255,205,110',eye:'255,235,165',tabard:'#3d3023',trim:'#f1d18c',emblem:'#f1d18c'}}),
-    make(CHARACTERS[0], '暮紫骑士', '术攻 · 紫辉', 155, 1.12, 1.02, .92, {trim:'#d1aeff',glow:'185,130,255',skin:{armL:'#755c9a',armM:'#46345f',armD:'#231a34',helm:'#46345f',helmTop:'#9577bd',cape:'#1b142d',capeIn:'185,130,255',echo:'185,130,255',eye:'235,195,255',tabard:'#302040',trim:'#d8b9ff',emblem:'#d8b9ff'}})
+    make(CHARACTERS[1], '岚影骑士', '疾行 · 青岚', 150, .97, 1.2, .88, {trim:'#84efca',glow:'96,230,190',skin:{armL:'#558f83',armM:'#285c58',armD:'#122f37',helm:'#285c58',helmTop:'#74b8a2',cape:'#102c33',capeIn:'100,235,195',echo:'100,235,195',eye:'175,255,220',tabard:'#183e3c',trim:'#b6e2b3',emblem:'#b6e2b3',plume:'#2f7a63',plume2:'#9cf0c8'}},
+      { style:'scout', build:'lean', bw:10, sw:21, cloak:true, scarf:true, hood:'leaf' }),
+    make(CHARACTERS[2], '曜金骑士', '守御 · 金辉', 195, 1.08, .96, 1, {trim:'#ffd588',glow:'255,205,110',skin:{armL:'#9a7946',armM:'#60513b',armD:'#302820',helm:'#62523b',helmTop:'#bf9c5b',cape:'#292016',capeIn:'255,200,105',echo:'255,205,110',eye:'255,235,165',tabard:'#3d3023',trim:'#f1d18c',emblem:'#f1d18c',horn:'#f0cf8a'}},
+      { style:'aegis', build:'heavy', bw:19, sw:37, tower:true, crown:true }),
+    make(CHARACTERS[0], '暮紫骑士', '术攻 · 紫辉', 155, 1.12, 1.02, .92, {trim:'#d1aeff',glow:'185,130,255',skin:{armL:'#755c9a',armM:'#46345f',armD:'#231a34',helm:'#46345f',helmTop:'#9577bd',cape:'#1b142d',capeIn:'185,130,255',echo:'185,130,255',eye:'235,195,255',tabard:'#302040',trim:'#d8b9ff',emblem:'#d8b9ff'}},
+      { style:'sage', build:'mid', bw:13, sw:27, robe:true, halo:true, haloCol:'185,130,255' })
   );
   const key='knight2d.skins.v1';
   let data={kills:0,bosses:0,selected:{}};
@@ -16,10 +22,11 @@
   data.clears = data.clears && typeof data.clears === 'object' ? data.clears : {};
   data.skill = data.skill && typeof data.skill === 'object' ? data.skill : {};
   function save(){try{localStorage.setItem(key,JSON.stringify(data));}catch(_){}}
+  // 战衣档位也改轮廓：原初 = 基础形；猎锋 = 加尖领/面甲条 + 背后双羽饰；星耀 = 头顶星环 + 肩部浮晶 + 披风镶星边
   const variants=[
-    {name:'原初',en:'Origin',condition:'初始拥有',conditionEn:'Available',bonus:'生命 +5%',bonusEn:'HP +5%',hp:1.05,dmg:1,spd:1,cd:1},
-    {name:'猎锋',en:'Hunter',condition:'累计击败 50 个敌人',conditionEn:'Defeat 50 enemies',bonus:'伤害 +8%',bonusEn:'Damage +8%',hp:1,dmg:1.08,spd:1,cd:1,arm:'#8a6648',light:'#d5b57d',cape:'#34251c'},
-    {name:'星耀',en:'Starlight',condition:'累计击败 3 个首领',conditionEn:'Defeat 3 bosses',bonus:'移速 +5% · 冷却 -5%',bonusEn:'Speed +5% · cooldown -5%',hp:1,dmg:1,spd:1.05,cd:.95,arm:'#565b92',light:'#bfcaff',cape:'#1b1e3a'}
+    {name:'原初',en:'Origin',condition:'初始拥有',conditionEn:'Available',bonus:'生命 +5%',bonusEn:'HP +5%',hp:1.05,dmg:1,spd:1,cd:1,gear:'plain'},
+    {name:'猎锋',en:'Hunter',condition:'累计击败 50 个敌人',conditionEn:'Defeat 50 enemies',bonus:'伤害 +8%',bonusEn:'Damage +8%',hp:1,dmg:1.08,spd:1,cd:1,arm:'#8a6648',light:'#d5b57d',cape:'#34251c',gear:'hunter'},
+    {name:'星耀',en:'Starlight',condition:'累计击败 3 个首领',conditionEn:'Defeat 3 bosses',bonus:'移速 +5% · 冷却 -5%',bonusEn:'Speed +5% · cooldown -5%',hp:1,dmg:1,spd:1.05,cd:.95,arm:'#565b92',light:'#bfcaff',cape:'#1b1e3a',gear:'star'}
   ];
   const skinNames = [
     ['苍蓝初誓','深海猎锋','苍穹星铠'], ['霜誓初雪','冰川猎影','极光霜冠'],
@@ -86,19 +93,43 @@
   let preview=selected(charIdx);
   try { const n=Number(localStorage.getItem('knight2d.char')); if(Number.isInteger(n)&&n>=0&&n<CHARACTERS.length){charIdx=selIdx=n;preview=selected(n);} }catch(_){}
 
+  // 给主程序一个读取口：当前（或选人界面预览中）那位的完整外观描述
+  window.knightLook=function(){return CH();};
+  // 每套战衣的武器金属色（战斗美术 combat-art.js 读）
+  const bladeStyles=[
+    {metal:'#3f5c8a',edge:'#cfe8ff',gold:'#c9a153',dark:'#15203a'},   // 苍蓝：冷钢蓝
+    {metal:'#7fa3c4',edge:'#f2fbff',gold:'#bfeaff',dark:'#22364c'},   // 霜誓：冰白
+    {metal:'#8a3a3e',edge:'#ffd9d2',gold:'#e0b061',dark:'#2a1013'},   // 赤誓：暗铜
+    {metal:'#3f8f7a',edge:'#c9ffe9',gold:'#b6e2b3',dark:'#123230'},   // 岚影：翠钢
+    {metal:'#a8863f',edge:'#fff1c0',gold:'#f1d18c',dark:'#30261a'},   // 曜金：黄金
+    {metal:'#6a4a9a',edge:'#e6d2ff',gold:'#d8b9ff',dark:'#1c1230'}    // 暮紫：紫晶
+  ];
   CH=function(){
     const index=selecting ? selIdx : charIdx;
     const tier=selecting ? preview : selected(index);
     const base=CHARACTERS[index], v=variants[tier];
-    if(!v.arm) return {...base,hp:base.hp*v.hp,dmg:base.dmg*v.dmg,spd:base.spd*v.spd,cd:base.cd*v.cd};
+    const gear=v.gear||'plain';
+    const out={...base,hp:base.hp*v.hp,dmg:base.dmg*v.dmg,spd:base.spd*v.spd,cd:base.cd*v.cd,
+      skin:{...base.skin,...bladeStyles[index],gear,skinTier:tier}};
+    if(!v.arm) return out;
     const [armor,light,cape]=skinColors[index][tier-1];
-    return {...base,hp:base.hp*v.hp,dmg:base.dmg*v.dmg,spd:base.spd*v.spd,cd:base.cd*v.cd,
-      skin:{...base.skin,armL:light,armM:armor,armD:cape,helm:armor,helmTop:light,cape,trim:light,emblem:light,plume:armor,plume2:light,horn:light}};
+    out.skin={...out.skin,armL:light,armM:armor,armD:cape,helm:armor,helmTop:light,cape,trim:light,emblem:light,plume:armor,plume2:light,horn:light};
+    return out;
   };
   const oldHit=damageEnemy;
   damageEnemy=function(e,...args){const alive=!e.dead;const result=oldHit(e,...args);if(alive&&e.dead){data.kills++;if(e.boss||e.mini)data.bosses++;save();}return result;};
   const oldInit=initSelect;
   initSelect=function(){oldInit();preview=selected(selIdx);};
+  // 选人界面试衣调试口（仅开发版；正式版构建会把这段删掉）
+  // __trySkin(c, t)：不存档、不改装备进度，只在选人预览里临时显示第 c 位骑士的第 t 档战衣
+  if (!window.XZ_OFFICIAL) {
+  window.__trySkin = (c, t) => {
+    if (Number.isInteger(c)) selIdx = clamp(c | 0, 0, CHARACTERS.length - 1);
+    if (Number.isInteger(t)) preview = clamp(t | 0, 0, variants.length - 1);
+    skinMessage = '';
+    return { char: selIdx, tier: preview, name: CHARACTERS[selIdx].name };
+  };
+  }
   window.roster={
     get tier(){return preview;},
     name(i){return (settings.lang==='en'?skinNamesEn:skinNames)[selIdx][i];},
