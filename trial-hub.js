@@ -155,7 +155,7 @@
     const locked=!roster.unlocked(roster.tier);
     card(456,439,448,42,true);
     label(heroName+' · '+roster.name(roster.tier)+(locked?T(' · 需先解锁',' · Locked'):T(' · 开始试炼',' · Start trial')),680,465,'#ffe3b1');
-    label(T('B 交易   A/D 移动   空格 跳跃   Shift 闪现   左键 攻击   右键 拉弓   Q 连射   F8 测试','B Trade   A/D Move   Space Jump   Shift Dash   LMB Attack   RMB Bow   Q Shoot   F8 Test'),480,516,'#9bb2cb');
+    label(T('B 交易   A/D 移动   空格 跳跃   Shift 闪现   左键 攻击   右键 拉弓   Q 连射','B Trade   A/D Move   Space Jump   Shift Dash   LMB Attack   RMB Bow   Q Shoot'),480,516,'#9bb2cb');
     ctx.restore();
     drawLangBtn();
     if(window.hubMage.isOpen())drawHUD();
