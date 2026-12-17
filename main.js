@@ -2831,6 +2831,11 @@ function shellHit(dmg, x, y, r) {
 // ── 更新 ────────────────────────────────────────────────────────
 let dustT = 0;
 function update(dt) {
+  // 摆位模式：世界冻住，只让拖拽动（Esc 收工；提前 return 了，所以 Esc 必须在这里判）
+  if (btnEdit) {
+    if (tapped('Escape')) { btnEdit = false; saveLayout(); pressed.clear(); }
+    return;
+  }
   // 右下角小点：点一下就开（iPad 没键盘也能进；没解锁就先要口令）
   if (mouse.clicked && Math.hypot(mouse.x - (VW - 20), mouse.y - (VH - 118)) < 26) {
     mouse.clicked = false; keys.clear(); pressed.clear();
@@ -6227,6 +6232,32 @@ function skillBarY() {
   return { meleeY: hudSwap ? yB : yA, rangeY: hudSwap ? yA : yB };
 }
 
+// ── 自己摆位置：触控按钮 / 近战格 / 远程技能格都能单独拖 ──────────────
+// 默认左边拇指区很挤、惯用技能离手又远，所以把「摆位」交给你：拖一次就记住，
+// 下次开游戏还是你摆的位置；不想摆了点「复位全部」回出厂。
+const LAYOUT_KEY = 'knight2d.touchLayout';
+const layout = { btns: {}, quick: {}, slots: {}, melee: {} };
+function loadLayout() {
+  try {
+    const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+    if (!o) return;
+    for (const k of ['btns', 'quick', 'slots', 'melee']) if (o[k] && typeof o[k] === 'object') layout[k] = o[k];
+  } catch (e) {}
+}
+function saveLayout() { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {} }
+function resetLayout() { layout.btns = {}; layout.quick = {}; layout.slots = {}; layout.melee = {}; saveLayout(); }
+loadLayout();
+// 远程技能格（9 个）：默认顺着技能条排；拖过的那个单独用自己的坐标，其余不动
+function rangeRect(i) {
+  const { CW, CH2, GAP } = SKB, c = layout.slots[i];
+  return c ? { x: c.x, y: c.y, w: CW, h: CH2 } : { x: 20 + i * (CW + GAP), y: skillBarY().rangeY, w: CW, h: CH2 };
+}
+// 近战武器格：同上
+function meleeRect(i) {
+  const { CW, CH2, GAP } = SKB, c = layout.melee[i];
+  return c ? { x: c.x, y: c.y, w: CW, h: CH2 } : { x: 20 + i * (CW + GAP), y: skillBarY().meleeY, w: CW, h: CH2 };
+}
+
 function drawBossSkills() {
   const n = player.bs.length;
   if (!n) return;
@@ -6370,7 +6401,7 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(150,190,225,.6)'; ctx.font = '10px "Microsoft YaHei"';
   ctx.fillText('近战 · 滚轮换 · 左键砍', 20, meleeY - 4);
   for (let i = 0; i < MELEE.length; i++) {
-    const bx0 = 20 + i * (CW + GAP), by0 = meleeY, on = meleeIdx === i;
+    const mr2 = meleeRect(i), bx0 = mr2.x, by0 = mr2.y, on = meleeIdx === i;
     ctx.fillStyle = on ? 'rgba(58,105,160,.9)' : 'rgba(10,16,26,.62)';
     ctx.fillRect(bx0, by0, CW, CH2);
     ctx.strokeStyle = on ? 'rgba(170,225,255,.9)' : 'rgba(90,125,170,.28)';
@@ -6388,7 +6419,7 @@ function drawHUD() {
     const si = settings.order[i], s = SKILLS[si], cd = player.cd[si], ready = cd <= 0;
     const sel = player.slot === i;
     const needUlt = si === 4 && player.ult < 100;
-    const bx0 = 20 + i * (CW + GAP), by0 = rangeY;
+    const rr2 = rangeRect(i), bx0 = rr2.x, by0 = rr2.y;
     const ratio = needUlt ? 1 : clamp(cd / s.cdMax, 0, 1);
     ctx.fillStyle = sel ? 'rgba(40,80,130,.9)' : 'rgba(10,16,26,.62)';
     ctx.fillRect(bx0, by0, CW, CH2);
@@ -6551,7 +6582,7 @@ function drawHUD() {
 }
 
 // ── 设置面板 ────────────────────────────────────────────────────
-const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 58, rowH: 28, rowGap: 2 };
+const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 56, rowH: 25, rowGap: 1 };
 const SET_ROWS = [
   { id: 'ctrl', label: '操作', en: 'Controls', hint: 'PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）· 点了立刻生效', hintEn: 'PC (mouse aim) / iPad (touch buttons + auto-aim) · applies instantly' },
   { id: 'tutorial', label: '新手引导', en: 'Tutorial', hint: '点一下重播新手引导（不写 seen，重开后还会弹）', hintEn: 'Click to replay the tutorial from step 1 (does not set the seen flag)' },
@@ -6559,6 +6590,7 @@ const SET_ROWS = [
   { id: 'diff', label: '难度', en: 'Difficulty', hint: '易 / 中 / 难（中 = 原来的手感，默认）', hintEn: 'Easy / Normal / Hard (Normal = original feel, default)' },
   { id: 'fx', label: '特效强度', en: 'Effects level', hint: '满级（默认，光效最猛）/ 标准 / 精简', hintEn: 'Max (default, loudest) / Standard / Lite' },
   { id: 'hud', label: '技能栏位置', en: 'Skill bar layout', hint: '技能栏与武器栏放哪、谁在上（点头切换）', hintEn: 'Which bar goes where, and which one sits on top (click to cycle)' },
+  { id: 'editlay', label: '按钮布局（可拖动）', en: 'Button layout (drag)', hint: '点开：拖动任意按钮 / 技能格换位置，松手自动记住', hintEn: 'Open it: drag any button or skill slot to reposition; saved automatically' },
   { id: 'order', label: '远程技能排序', en: 'Ranged order', hint: '点开：先点一格，再点另一格就交换（1~9 跟着走）', hintEn: 'Open it: click one slot, then another, to swap them (1~9 follow)' },
   { id: 'morder', label: '近战武器排序', en: 'Melee order', hint: '点开：滚轮切换顺序按你排的来', hintEn: 'Open it: the wheel cycles in your custom order' },
   { id: 'assist', label: '准星吸附', en: 'Aim assist', hint: '准星附近有敌人时微调弹道', hintEn: 'Nudges your shot when an enemy is near the cursor' },
@@ -6665,7 +6697,7 @@ function lpChipRect(i) {
 }
 // 测试 · 选关（网页版保留这个作弊入口：难度高，自己想练哪关就跳哪关）
 const LP = { w: 568, h: 190, x: 196, y: 182 };
-function levelBtnRect() { return { x: SP.x + SP.w - 258, y: SP.y + 9, w: 174, h: 26 }; }
+// 选关面板（只由作弊口令面板「选关」打开，设置标题栏不再放按钮）
 function levelPickClick(x, y) {
   if (x < LP.x || x > LP.x + LP.w || y < LP.y || y > LP.y + LP.h) { levelPick = false; return; }
   for (let i = 0; i < LEVELS.length; i++) {
@@ -6746,11 +6778,6 @@ function settingsClick(x, y) {
   }
   if (orderEdit) { orderClick(x, y); return; }
   if (levelPick) { levelPickClick(x, y); return; }
-  // 设置标题栏右上角的「测试 · 选关」小按钮（网页版保留的作弊入口，不占行数）
-  {
-    const b = levelBtnRect();
-    if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) { levelPick = true; orderSel = -1; return; }
-  }
   for (let i = 0; i < SET_ROWS.length; i++) {
     const r = setRowRect(i);
     if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) continue;
@@ -6763,6 +6790,10 @@ function settingsClick(x, y) {
     if (id === 'level') { levelPick = true; orderSel = -1; }
     if (id === 'fx') cycleFx();
     if (id === 'hud') cycleHud();
+    if (id === 'editlay') {                    // 拖的是触控按钮：不在 iPad 模式就先切过去
+      if (!ipadMode()) { settings.ctrl = 'ipad'; saveSettings(); syncHint(); }
+      saveSettings(); resetConfirm = false; btnEditStart(); return;
+    }
     if (id === 'order') { orderEdit = 'skill'; orderSel = -1; }
     if (id === 'morder') { orderEdit = 'melee'; orderSel = -1; }
     if (id === 'assist') settings.assist = !assistOn();
@@ -6787,17 +6818,6 @@ function drawSettings() {
   ctx.fillText('设置 · SETTINGS', SP.x + 24, SP.y + 29);
   ctx.fillStyle = 'rgba(160,200,235,.6)'; ctx.font = '12px "Microsoft YaHei"';
   ctx.fillText('Esc 关闭', SP.x + SP.w - 76, SP.y + 29);
-  // 标题栏里的「测试 · 选关」按钮（作弊入口，网页版保留）
-  {
-    const b = levelBtnRect(), hv = mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
-    ctx.fillStyle = hv ? 'rgba(90,130,180,.85)' : 'rgba(30,52,80,.85)';
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 1;
-    ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
-    ctx.fillStyle = '#cfe8ff'; ctx.font = '700 11px "Microsoft YaHei"'; ctx.textAlign = 'center';
-    ctx.fillText(T('测试 · 选关', 'TEST · LEVELS'), b.x + b.w / 2, b.y + 17);
-    ctx.textAlign = 'left';
-  }
 
   for (let i = 0; i < SET_ROWS.length; i++) {
     const r = setRowRect(i), row = SET_ROWS[i];
@@ -6809,9 +6829,9 @@ function drawSettings() {
     // 「返回」这行在选人界面叫「返回选人」，进游戏后叫「返回游戏」；「操作」行中英各一份
     ctx.fillStyle = '#cfe6ff'; ctx.font = '700 14px "Microsoft YaHei"';
     const labelTxt = row.id === 'close' ? (selecting ? T('返回选人', 'Back to select') : T('返回游戏', 'Back to game')) : T(row.label, row.en);
-    ctx.fillText(labelTxt, r.x + 14, r.y + 15);
+    ctx.fillText(labelTxt, r.x + 14, r.y + 13.5);
     ctx.fillStyle = 'rgba(150,185,215,.6)'; ctx.font = '10.5px "Microsoft YaHei"';
-    ctx.fillText(T(row.hint, row.hintEn), r.x + 14, r.y + 26);
+    ctx.fillText(T(row.hint, row.hintEn), r.x + 14, r.y + 22.5);
     if (row.id === 'ctrl') {
       ctx.fillStyle = ipadMode() ? '#9fe8ff' : '#8fa8c4'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'right';
       ctx.fillText(T(ctrlLabel(), ctrlLabelEn()), r.x + r.w - 14, r.y + 20); ctx.textAlign = 'left';
@@ -6848,7 +6868,10 @@ function drawSettings() {
     } else if (row.id === 'order' || row.id === 'morder') {
       const first = tr(row.id === 'order' ? skillOf(0).name : meleeOf(0).name);
       ctx.fillStyle = '#9fe8ff'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'right';
-      ctx.fillText(T('第1格：', 'Slot 1: ') + first + '  ▸', r.x + r.w - 14, r.y + 20); ctx.textAlign = 'left';
+      ctx.fillText(T('第1格：', 'Slot 1: ') + first + '  ▸', r.x + r.w - 14, r.y + 17); ctx.textAlign = 'left';
+    } else if (row.id === 'editlay') {
+      ctx.fillStyle = '#9fe8ff'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'right';
+      ctx.fillText(T('▸ 摆位', '▸ drag'), r.x + r.w - 14, r.y + 17); ctx.textAlign = 'left';
     }
   }
   // 成长曲线（只读）：学到的 Boss 技越多，生命与伤害越高（7 技满 = ×2）
@@ -7279,23 +7302,81 @@ const TOUCH_BTNS = [
   { id: 'dash', x: 726, y: 438, w: 104, h: 84, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false, fs: 18 },
   { id: 'shield', x: 842, y: 438, w: 104, h: 84, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true, fs: 20 },
 ];
+// 按钮的「出厂位置」：复位时回到这里；拖过的按存盘的坐标来
+const BTN_HOME = TOUCH_BTNS.map(b => ({ id: b.id, x: b.x, y: b.y }));
+function applyBtnLayout() {
+  for (const b of TOUCH_BTNS) {
+    const c = layout.btns[b.id], h = BTN_HOME.find(o => o.id === b.id);
+    if (c) { b.x = c.x; b.y = c.y; } else if (h) { b.x = h.x; b.y = h.y; }
+  }
+}
+applyBtnLayout();
 const touchPts = new Map();     // pointerId -> 按钮（一个指针按一个键，互不干扰）
 const fieldPts = new Map();     // pointerId -> 战场上的手指（点=挥刀 / 按住=连射）
 const touchLit = {};            // id -> 高亮剩余时间（点一下就亮一下）
 function touchAt(x, y) {
   if (!ipadMode()) return null;
-  for (const b of TOUCH_BTNS) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+  for (let i = TOUCH_BTNS.length - 1; i >= 0; i--) {          // 后画的在上面，先命中
+    const b = TOUCH_BTNS[i];
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+  }
   return null;
 }
 function skillSlotAt(x, y) {
   if (!ipadMode()) return -1;
-  const { CW, CH2, GAP } = SKB, { rangeY } = skillBarY();
   for (let i = 0; i < SKILLS.length; i++) {
-    const bx0 = 20 + i * (CW + GAP);
-    if (x >= bx0 && x <= bx0 + CW && y >= rangeY && y <= rangeY + CH2) return i;
+    const r = rangeRect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
   }
   return -1;
 }
+// ── 摆位模式：设置里点「按钮布局」进来，拖按钮 / 近战格 / 技能格，松手就记住 ──
+// 世界冻结，画面上所有能拖的东西描一圈虚线；点空白处收工，右上「复位全部」回出厂。
+let btnEdit = false, dragItem = null;
+function editResetRect() { return { x: 660, y: 42, w: 120, h: 30 }; }
+function editItems() {
+  const list = [];
+  for (const b of TOUCH_BTNS) list.push({ g: 'btns', id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+  for (let i = 0; i < MELEE.length; i++) { const r = meleeRect(i); list.push({ g: 'melee', id: i, x: r.x, y: r.y, w: r.w, h: r.h }); }
+  for (let i = 0; i < SKILLS.length; i++) { const r = rangeRect(i); list.push({ g: 'slots', id: i, x: r.x, y: r.y, w: r.w, h: r.h }); }
+  return list;
+}
+function dragTargetAt(x, y) {
+  const items = editItems();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h) return it;
+  }
+  return null;
+}
+function btnEditStart() {
+  btnEdit = true; dragItem = null;
+  settingsOpen = false; orderEdit = null; levelPick = false;
+  clearTouchInput(); pressed.clear(); mouse.clicked = false; mouse.down = false;
+}
+function btnEditDown(ev) {
+  const p = toLogical(ev);
+  const rb = editResetRect();
+  if (p.x >= rb.x && p.x <= rb.x + rb.w && p.y >= rb.y && p.y <= rb.y + rb.h) {
+    resetLayout(); applyBtnLayout(); dragItem = null;
+    floatText(player.x, player.y - 76, T('已复位', 'Reset'), '#9fe8ff', 16);
+    return;
+  }
+  const it = dragTargetAt(p.x, p.y);
+  if (!it) { btnEdit = false; saveLayout(); return; }        // 点空白：收工
+  dragItem = { it, ox: p.x - it.x, oy: p.y - it.y };
+  try { cvs.setPointerCapture(ev.pointerId); } catch (e) {}
+}
+function btnEditMove(ev) {
+  if (!dragItem) return;
+  const p = toLogical(ev), it = dragItem.it;
+  const nx = Math.round(clamp(p.x - dragItem.ox, 0, VW - it.w));
+  const ny = Math.round(clamp(p.y - dragItem.oy, 0, VH - it.h));
+  layout[it.g][it.id] = { x: nx, y: ny };
+  if (it.g === 'btns') applyBtnLayout();
+  it.x = nx; it.y = ny;                                      // 拖动中立刻跟手
+}
+function btnEditUp() { if (dragItem) { dragItem = null; saveLayout(); } }
 function touchDown(b) {
   touchLit[b.id] = .2;
   if (b.quick != null) { selectSlot(b.quick); if (!player.shellUp) castSelected(); handAct = .5; return; }
@@ -7317,6 +7398,7 @@ function touchUp(b) {
   if (b.hold && b.key) vkeys.delete(b.key);
 }
 function touchRelease(ev) {
+  if (btnEdit) { btnEditUp(); return; }        // 摆位模式：抬手就存盘
   const fp = fieldPts.get(ev.pointerId);
   if (fp) {                                    // 战场上抬起手指：短按 = 朝那挥一刀；长按 = 停火
     fieldPts.delete(ev.pointerId);
@@ -7347,6 +7429,7 @@ function touchRelease(ev) {
 cvs.addEventListener('pointerdown', ev => {
   if (ev.pointerType !== 'mouse') lastTouchAt = performance.now();
   if (splash.active) { splashSkip(); ev.preventDefault(); return; }   // 启动动画：点一下跳过
+  if (btnEdit) { ev.preventDefault(); btnEditDown(ev); return; }   // 摆位模式：鼠标/手指都能拖
   // 兜底：真手指（粗指针设备）第一次碰到画面，就自动切成 iPad 触控模式 —— 平板上没有键盘也没有鼠标
   if (!ipadMode() && ev.pointerType !== 'mouse' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
     settings.ctrl = 'ipad'; saveSettings(); syncHint(); ipadHintShow();
@@ -7395,6 +7478,7 @@ cvs.addEventListener('pointerdown', ev => {
 });
 // 按住在战场上滑动：改方向（朝手指指的那边打）
 cvs.addEventListener('pointermove', ev => {
+  if (btnEdit) { btnEditMove(ev); return; }        // 摆位模式：拖着走
   if (!ipadMode()) return;
   const fp = fieldPts.get(ev.pointerId);
   if (!fp) return;
@@ -7452,7 +7536,8 @@ cvs.addEventListener('pointerup', touchRelease);
 cvs.addEventListener('pointercancel', touchRelease);
 cvs.addEventListener('pointerleave', touchRelease);
 function drawTouchControls() {
-  if (!ipadMode() || settingsOpen || selecting || tut.card) return;   // 引导卡开着时别把触控键画在卡上
+  if (!ipadMode()) return;
+  if (!btnEdit && (settingsOpen || selecting || tut.card)) return;   // 引导卡开着时别把触控键画在卡上（摆位模式照画）
   const en = settings.lang === 'en';
   for (const k in touchLit) touchLit[k] -= 1 / 120;
   const down = id => { for (const b of touchPts.values()) if (b.id === id) return true; return touchLit[id] > 0; };
@@ -7483,6 +7568,39 @@ function drawTouchControls() {
     ctx.fillText(T('把 iPad 横过来，视野更宽（竖屏也能玩）', 'Rotate to landscape for a wider view (portrait still works)'), VW / 2, 236);
     ctx.textAlign = 'left';
   }
+  drawEditOverlay();
+}
+
+// 摆位模式的提示层：顶部说明 + 「复位全部」+ 每个可拖元素一圈虚线
+function drawEditOverlay() {
+  if (!btnEdit) return;
+  const rb = editResetRect();
+  // 顶部说明（压在 Boss 血条下面一行，别遮住血条和标题）
+  const tipW = 340, tipX = VW / 2 - 170, tipY = 42;
+  ctx.fillStyle = 'rgba(8,14,24,.9)';
+  ctx.fillRect(tipX, tipY, tipW, 30);
+  ctx.strokeStyle = 'rgba(150,220,255,.7)'; ctx.lineWidth = 1.2;
+  ctx.strokeRect(tipX + .5, tipY + .5, tipW - 1, 29);
+  ctx.fillStyle = '#dff2ff'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'center';
+  ctx.fillText(T('拖动摆位 · 点空白处完成', 'Drag to place · tap empty space to finish'), tipX + tipW / 2, tipY + 20);
+  // 复位
+  ctx.fillStyle = 'rgba(64,28,38,.92)'; ctx.fillRect(rb.x, rb.y, rb.w, rb.h);
+  ctx.strokeStyle = 'rgba(255,150,170,.85)'; ctx.lineWidth = 1.2;
+  ctx.strokeRect(rb.x + .5, rb.y + .5, rb.w - 1, rb.h - 1);
+  ctx.fillStyle = '#ffd0d8'; ctx.font = '700 12px "Microsoft YaHei"';
+  ctx.fillText(T('复位全部', 'RESET ALL'), rb.x + rb.w / 2, rb.y + 20);
+  // 可拖元素：虚线框
+  ctx.save();
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(140,225,255,.85)'; ctx.lineWidth = 1.4;
+  for (const it of editItems()) ctx.strokeRect(it.x + .5, it.y + .5, it.w - 1, it.h - 1);
+  ctx.setLineDash([]);
+  if (dragItem) {
+    const it = dragItem.it;
+    ctx.strokeStyle = 'rgba(255,232,150,.98)'; ctx.lineWidth = 2.4;
+    ctx.strokeRect(it.x - 1.5, it.y - 1.5, it.w + 3, it.h + 3);
+  }
+  ctx.restore();
+  ctx.textAlign = 'left';
 }
 
 // ── F8 作弊（口令解锁 · 只认这台设备）────────────────────────────
