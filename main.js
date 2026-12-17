@@ -2755,6 +2755,7 @@ function doDash(dir) {
 }
 
 function hurtPlayer(d, srcX) {
+  if (cheat.god) { player.invT = Math.max(player.invT, .3); return; }   // 作弊：无敌
   if (player.invT > 0) return;
   // 举盾挡正面来的近战/接触伤害：<=20 点永久挡住，>20 点直接破盾 10 秒（背后来的照样挨打）
   if (srcX != null && player.shellUp && player.gLock <= 0 &&
@@ -2824,7 +2825,31 @@ function shellHit(dmg, x, y, r) {
 // ── 更新 ────────────────────────────────────────────────────────
 let dustT = 0;
 function update(dt) {
+  // F8 作弊台开着：游戏冻住，只处理面板自己的点击
+  if (cheat.open) {
+    keys.clear(); pressed.clear();
+    if (mouse.clicked) {
+      mouse.clicked = false;
+      if (!cheat.typing) {
+        let hit = -1;
+        for (let i = 0; i < CHEAT_ROWS.length; i++) {
+          const r = cheatRowRect(i);
+          if (mouse.x > r.x && mouse.x < r.x + r.w && mouse.y > r.y && mouse.y < r.y + r.h) { hit = i; break; }
+        }
+        if (hit >= 0) cheatRun(hit);
+        else if (mouse.y < CP.y || mouse.y > CP.y + CP.h || mouse.x < CP.x || mouse.x > CP.x + CP.w) cheat.open = false;
+      }
+    }
+    mouse.down = false;
+    return;
+  }
   if (splash.active) { splash.t += dt; if (splash.t >= SPLASH_DUR) splash.active = false; return; }   // 启动动画期间冻住画面
+  // 作弊：技能 / 冲刺 / 近战 / 远程冷却一直清零，大招常满
+  if (cheat.infSkill) {
+    if (player.cd) for (let i = 0; i < player.cd.length; i++) player.cd[i] = 0;
+    player.dashCD = 0; player.atkCD = 0; player.rCD = 0;
+    player.ult = 100;
+  }
   if (selecting) {
     if (run.phase !== 'practice') {
       restart();
@@ -7186,6 +7211,7 @@ function render() {
     else drawGearBtn();                  // 右上角齿轮：语言按钮右边的设置入口（trial-hub 换掉 drawSelect 时也照样画上）
     if (IPAD_HINT.on) drawIpadHint();    // 刚切到 iPad 模式：提示电脑上更爽
     drawSplash();                        // 启动动画（标题 + 作者）
+    drawCheat();                         // F8 作弊台（最上层，不受缩放影响）
     return;
   }
   // 世界层：半分辨率画到 pv，再整数放大 → 像素块
@@ -7223,6 +7249,7 @@ function render() {
   if (settingsOpen) drawSettings();
   if (IPAD_HINT.on) drawIpadHint();     // 刚切到 iPad 模式：提示电脑上更爽
   drawSplash();          // 启动动画（标题 + 作者）
+  drawCheat();           // F8 作弊台（最上层）
 }
 
 // ── iPad 触控（设备操作模式）────────────────────────────────────
@@ -7464,6 +7491,111 @@ function drawTouchControls() {
     ctx.textAlign = 'left';
   }
 }
+
+// ── F8 作弊（口令解锁 · 只认这台设备）────────────────────────────
+// 第一次按 F8 要输口令；输对之后 localStorage 记住，这台设备以后 F8 直接出面板
+const CHEAT_KEY = 'xzOwnerV1', CHEAT_PIN = 'xz88kz9';
+const cheat = { owner: false, open: false, typing: false, buf: '', tip: '', err: 0, god: false, infSkill: false };
+try { if (localStorage.getItem(CHEAT_KEY) === '1') cheat.owner = true; } catch (e) {}
+const CP = { w: 470, h: 292, x: (VW - 470) / 2, y: (VH - 292) / 2 };
+const CHEAT_ROWS = [
+  { id: 'god', label: '无敌（不掉血）', en: 'Invincible · take no damage' },
+  { id: 'infSkill', label: '无限技能（冷却清零 · 大招常满）', en: 'Skills always ready' },
+  { id: 'heal', label: '满血', en: 'Full heal' },
+  { id: 'pick', label: '选关（跳到任意一关）', en: 'Level select' },
+  { id: 'close', label: '关闭面板', en: 'Close' },
+];
+function cheatRowRect(i) { return { x: CP.x + 22, y: CP.y + 84 + i * 36, w: CP.w - 44, h: 32 }; }
+function cheatRun(i) {
+  const r = CHEAT_ROWS[i]; if (!r) return;
+  if (r.id === 'god') { cheat.god = !cheat.god; cheat.tip = cheat.god ? T('无敌：开', 'Invincible: ON') : T('无敌：关', 'Invincible: OFF'); }
+  else if (r.id === 'infSkill') { cheat.infSkill = !cheat.infSkill; cheat.tip = cheat.infSkill ? T('无限技能：开', 'Skills: ON') : T('无限技能：关', 'Skills: OFF'); }
+  else if (r.id === 'heal') { player.hp = player.maxhp; player.hpOld = 1; player.hpT = .5; player.invT = Math.max(player.invT, 1.2); cheat.tip = T('已回满血', 'Healed'); }
+  else if (r.id === 'pick') { cheat.open = false; settingsOpen = true; levelPick = true; }
+  else if (r.id === 'close') cheat.open = false;
+}
+function drawCheat() {
+  if (!cheat.open) return;
+  const c = ctx;
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = 'rgba(3,6,10,.66)'; c.fillRect(0, 0, VW, VH);
+  c.fillStyle = 'rgba(9,14,22,.96)'; c.fillRect(CP.x, CP.y, CP.w, CP.h);
+  c.strokeStyle = 'rgba(120,185,240,.65)'; c.lineWidth = 1.6;
+  c.strokeRect(CP.x + .5, CP.y + .5, CP.w - 1, CP.h - 1);
+  c.textAlign = 'left';
+  c.fillStyle = '#cfe8ff'; c.font = '700 20px "Microsoft YaHei"';
+  c.fillText(T('作弊台 · CHEAT DECK', 'CHEAT DECK'), CP.x + 22, CP.y + 38);
+  c.fillStyle = 'rgba(160,195,225,.72)'; c.font = '12px "Microsoft YaHei"';
+  c.fillText(T('F8 开关 · 数字键 1–5 执行 · Esc 关', 'F8 toggles · keys 1–5 run · Esc closes'), CP.x + 22, CP.y + 60);
+  if (cheat.typing) {
+    c.font = '14px "Microsoft YaHei"'; c.fillStyle = 'rgba(175,210,240,.9)';
+    c.fillText(T('输入口令解锁（只解锁这一台设备）', 'Enter the code — it unlocks this device only'), CP.x + 22, CP.y + 100);
+    const bx = CP.x + 22, by = CP.y + 114, bw = CP.w - 44, bh = 46;
+    c.fillStyle = 'rgba(2,5,9,.92)'; c.fillRect(bx, by, bw, bh);
+    c.strokeStyle = cheat.err ? 'rgba(255,120,130,.95)' : 'rgba(255,205,120,.85)'; c.lineWidth = 1.6;
+    c.strokeRect(bx + .5, by + .5, bw - 1, bh - 1);
+    const caret = (Math.floor(performance.now() / 480) % 2) ? '▌' : ' ';
+    c.fillStyle = '#ffe9b0'; c.font = '700 20px Consolas, "Microsoft YaHei"';
+    c.fillText(cheat.buf + caret, bx + 16, by + 31);
+    c.fillStyle = 'rgba(160,195,225,.82)'; c.font = '12px "Microsoft YaHei"';
+    c.fillText(cheat.tip || T('Enter 确认 · Esc 取消 · 输对一次，这台设备以后都免输',
+      'Enter to submit · Esc to cancel · once correct this device skips the code'), CP.x + 22, by + bh + 24);
+  } else {
+    for (let i = 0; i < CHEAT_ROWS.length; i++) {
+      const r = CHEAT_ROWS[i], q = cheatRowRect(i);
+      const on = r.id === 'god' ? cheat.god : r.id === 'infSkill' ? cheat.infSkill : false;
+      c.fillStyle = on ? 'rgba(90,200,140,.16)' : 'rgba(255,255,255,.04)';
+      c.fillRect(q.x, q.y, q.w, q.h);
+      c.strokeStyle = on ? 'rgba(110,230,170,.55)' : 'rgba(120,160,200,.22)'; c.lineWidth = 1;
+      c.strokeRect(q.x + .5, q.y + .5, q.w - 1, q.h - 1);
+      c.fillStyle = 'rgba(145,180,210,.9)'; c.font = '700 12px "Microsoft YaHei"';
+      c.fillText(String(i + 1), q.x + 12, q.y + 21);
+      c.fillStyle = on ? '#9df2c8' : '#dfeaf7'; c.font = '700 14px "Microsoft YaHei"';
+      c.fillText(T(r.label, r.en), q.x + 34, q.y + 22);
+      if (r.id === 'god' || r.id === 'infSkill') {
+        c.textAlign = 'right'; c.font = '700 12px "Microsoft YaHei"';
+        c.fillStyle = on ? '#7ef0b4' : 'rgba(150,175,200,.6)';
+        c.fillText(on ? 'ON' : 'OFF', q.x + q.w - 12, q.y + 21); c.textAlign = 'left';
+      }
+    }
+    c.fillStyle = 'rgba(160,195,225,.7)'; c.font = '12px "Microsoft YaHei"';
+    c.fillText(cheat.tip || T('这台设备已授权', 'This device is unlocked'), CP.x + 22, CP.y + CP.h - 18);
+  }
+  c.restore();
+}
+function cheatKey(ev) {
+  const code = ev.code;
+  if (code === 'KeyF8') {
+    ev.preventDefault(); ev.stopPropagation();
+    keys.clear(); pressed.clear();
+    if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
+    else { cheat.open = !cheat.open; cheat.typing = false; }
+    return;
+  }
+  if (!cheat.open) return;
+  ev.stopPropagation(); keys.clear(); pressed.clear();
+  if (cheat.typing) {
+    ev.preventDefault();
+    if (code === 'Escape') { cheat.open = false; cheat.typing = false; cheat.buf = ''; return; }
+    if (code === 'Backspace') { cheat.buf = cheat.buf.slice(0, -1); return; }
+    if (code === 'Enter' || code === 'NumpadEnter') {
+      if (cheat.buf.trim().toLowerCase() === CHEAT_PIN) {
+        cheat.owner = true; cheat.typing = false; cheat.buf = ''; cheat.err = 0; cheat.tip = '';
+        try { localStorage.setItem(CHEAT_KEY, '1'); } catch (e) {}
+        cheat.tip = T('解锁成功 · 这台设备以后都能作弊', 'Unlocked · this device now remembers you');
+      } else { cheat.err = 1; cheat.buf = ''; cheat.tip = T('口令不对，再试一次', 'Wrong code — try again'); }
+      return;
+    }
+    const ch = ev.key && ev.key.length === 1 ? ev.key : '';
+    if (ch && cheat.buf.length < 16) { cheat.buf += ch; cheat.err = 0; }
+    return;
+  }
+  ev.preventDefault();
+  if (/^Digit[1-5]$/.test(code)) { cheatRun(+code.slice(5) - 1); return; }
+  if (code === 'Escape') cheat.open = false;
+}
+addEventListener('keydown', cheatKey, true);
 
 // ── 主循环 ──────────────────────────────────────────────────────
 let last = performance.now(), acc = 0;
