@@ -230,7 +230,7 @@ const HINT_ONE = '左键 近战（滚轮换 6 把） · Q 射击 · 1~9 选远�
 const HINT_DUO = '双人分控 ｜ 腿位：方向键/WASD · Space 跳 · S 快落 · Shift 闪避 ｜ 手位：鼠标瞄准 · 左键近战 · Q 射击 · 右键按住瞄准/滚轮换远程/松开发射 · 1~9 选技能 · F 举盾';
 const HINT_ONE_EN = 'LMB melee · Q shoot · 1~9 ranged · RMB aim · F shield · Shift dash · A/D move · Space jump · Esc settings (iPad mode: Settings → Controls)';
 const HINT_DUO_EN = 'Split ｜ Feet: arrows/WASD · Space · Shift dash ｜ Hands: mouse aim · LMB melee · Q shoot · 1~9 skills · F shield';
-const HINT_IPAD = '左下角按键：← / → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 远程 · 技能 1~3 · 点战场＝挥刀，按住＝连射 · 按住 1 秒再滑＝滑动式攻击 · 1 秒内直接滑＝移动画面 · 换回电脑：设置 → 操作';
+const HINT_IPAD = '左下 ← / → 走 · 右下 跳 / 冲刺 / 举盾 · 点战场＝挥刀，按住＝连射 · 技能与换刀点上排技能条 · 按住 1 秒再滑＝滑动式攻击 · 1 秒内直接滑＝移动画面 · 换回电脑：设置 → 操作';
 const HINT_IPAD_EN = 'Keys bottom-left: ←/→ · Jump/Dash/Melee/Shield/Swap/Shoot · skills 1~3 · tap = slash, hold = fire · hold 1s + slide = swipe attack · slide <1s = move view · PC: Settings → Controls';
 function syncHint() {
   const el = document.getElementById('hud');
@@ -278,7 +278,7 @@ function tutSkip() { tut.card = false; tut.active = false; tut.done = true; tutM
 function tutReplay() { settingsOpen = false; levelPick = false; orderEdit = null; tut.card = false; tut.active = true; tut.step = 0; tut.done = false; tut.flash = .5; }
 // 卡片按钮几何（画和点击共用一套）
 // 现在只留一个「开始」按钮：这张卡不能跳过 —— 谁都不能一键略过键位学习
-const TC = { w: 700, h: 424, x: (VW - 700) / 2, y: 56 };
+const TC = { w: 700, h: 470, x: (VW - 700) / 2, y: 48 };
 function tutBtnRect(k) { return { x: TC.x + TC.w / 2 - 150, y: TC.y + TC.h - 74, w: 300, h: 50 }; }
 function tutCardClick(x, y) {
   const b0 = tutBtnRect(0);
@@ -2832,7 +2832,7 @@ function shellHit(dmg, x, y, r) {
 let dustT = 0;
 function update(dt) {
   // 右下角小点：点一下就开（iPad 没键盘也能进；没解锁就先要口令）
-  if (mouse.clicked && Math.hypot(mouse.x - (VW - 20), mouse.y - (VH - 20)) < 28) {
+  if (mouse.clicked && Math.hypot(mouse.x - (VW - 20), mouse.y - (VH - 118)) < 26) {
     mouse.clicked = false; keys.clear(); pressed.clear();
     if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
     else cheat.open = !cheat.open;
@@ -6888,10 +6888,12 @@ function drawTutCard() {
   // 键位一览：PC 和 iPad 各自一份，按当前模式显示
   const iPadK = ipadMode();
   const rows = iPadK
-    ? [['左下按键', 'Bottom-left keys', '← → 走 · 跳 / 冲刺 / 近战 / 举盾 / 换刀 / 射击',
-        '←/→ walk · Jump / Dash / Melee / Shield / Swap / Shoot'],
-       ['技能 1~3', 'Skills 1~3', '左下第二排点一下 = 直接施放那个技能',
-        'Second bottom row: tap to cast that skill instantly'],
+    ? [['左下按键', 'Bottom-left keys', '← → 走（只管走路，不会再按到跳/冲刺）',
+        '←/→ walk only (no jump/dash mis-taps)'],
+       ['右下按键', 'Bottom-right keys', '跳 / 冲刺 / 举盾 · 举盾按住不放才挡',
+        'Jump / Dash / Shield · hold the shield to keep it up'],
+       ['换刀与技能', 'Blades & skills', '换刀点顶部近战条 · 换远程 / 放技能点顶部远程条',
+        'Tap the top melee bar to swap blades · top ranged bar to switch or cast'],
        ['战场手势', 'Battlefield gestures', '点一下＝挥刀 · 按住＝连射 · 按住 1 秒再滑＝滑动攻击',
         'Tap = slash · hold = auto-fire · hold 1s then slide = swipe attack'],
        ['移动画面', 'Move the view', '1 秒内直接滑＝拖动画面（不是攻击）',
@@ -7256,7 +7258,7 @@ function render() {
   ctx.imageSmoothingEnabled = true;
   drawHUD();
   drawStragglers();
-  drawTouchControls();   // iPad：左下移动键 + 右下动作键 + 1/2/3 快捷技能
+  drawTouchControls();   // iPad：左下走路 + 右下 跳/冲刺/举盾（技能与换刀点上排技能条）
   drawTutorial();        // 新手引导：开局引导卡 / 战斗中的分步小卡
   if (settingsOpen) drawSettings();
   if (IPAD_HINT.on) drawIpadHint();     // 刚切到 iPad 模式：提示电脑上更爽
@@ -7266,32 +7268,23 @@ function render() {
 
 // ── iPad 触控（设备操作模式）────────────────────────────────────
 // 按钮按 960×540 逻辑坐标画，跟画布一起缩放；用 Pointer Events，天然支持多点触控
-// （左手按 ←/→ 走路，右手同时按 跳/冲刺/近战/远程）
-// 全部键位都放在左下角（左手点键，右手在屏幕右侧瞄准/挥刀/连射），整体做小，少挡画面
+// 布局：左下只放走路（左手拇指），右下只放 跳 / 冲刺 / 举盾（右手拇指），中间大片留空防误触
+// 换刀、换远程技能、技能施放都在顶部技能条上点，不再在底部重复做键
 const TOUCH_BTNS = [
-  // 第一排：走路 + 跳 / 冲刺
-  { id: 'left', x: 12, y: 490, w: 52, h: 44, label: '←', key: 'KeyA', hold: true, fs: 20 },
-  { id: 'right', x: 68, y: 490, w: 52, h: 44, label: '→', key: 'KeyD', hold: true, fs: 20 },
-  { id: 'jump', x: 124, y: 490, w: 52, h: 44, label: '跳', labelEn: 'JUMP', key: 'Space', hold: false, fs: 13 },
-  { id: 'dash', x: 180, y: 490, w: 52, h: 44, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false, fs: 13 },
-  // 第二排：近战 / 举盾 / 换刀 / 远程
-  { id: 'melee', x: 12, y: 440, w: 52, h: 44, label: '近战', labelEn: 'MELEE', melee: true, fs: 13 },
-  { id: 'shield', x: 68, y: 440, w: 52, h: 44, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true, fs: 13 },
-  { id: 'swap', x: 124, y: 440, w: 52, h: 44, label: '换刀', labelEn: 'SWAP', swapMelee: true, fs: 13 },
-  { id: 'shoot', x: 180, y: 440, w: 52, h: 44, label: '远程', labelEn: 'SHOOT', key: 'KeyQ', hold: false, fs: 13 },
+  // 左下：走路（大按钮，好按也不用找）
+  { id: 'left', x: 18, y: 438, w: 100, h: 84, label: '←', key: 'KeyA', hold: true, fs: 30 },
+  { id: 'right', x: 128, y: 438, w: 100, h: 84, label: '→', key: 'KeyD', hold: true, fs: 30 },
+  // 右下：三个动作键，彼此隔开 12px，跳 / 冲刺 / 举盾
+  { id: 'jump', x: 610, y: 438, w: 104, h: 84, label: '跳', labelEn: 'JUMP', key: 'Space', hold: false, fs: 22 },
+  { id: 'dash', x: 726, y: 438, w: 104, h: 84, label: '冲刺', labelEn: 'DASH', key: 'ShiftLeft', hold: false, fs: 18 },
+  { id: 'shield', x: 842, y: 438, w: 104, h: 84, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true, fs: 20 },
 ];
-const QUICK_N = 3;                                   // 常用技能 1/2/3：第三排（也在左边）
-function quickRect(i) { return { x: 12 + i * 56, y: 390, w: 52, h: 44 }; }
 const touchPts = new Map();     // pointerId -> 按钮（一个指针按一个键，互不干扰）
 const fieldPts = new Map();     // pointerId -> 战场上的手指（点=挥刀 / 按住=连射）
 const touchLit = {};            // id -> 高亮剩余时间（点一下就亮一下）
 function touchAt(x, y) {
   if (!ipadMode()) return null;
   for (const b of TOUCH_BTNS) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
-  for (let i = 0; i < QUICK_N; i++) {
-    const r = quickRect(i);
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { id: 'quick' + i, quick: i };
-  }
   return null;
 }
 function skillSlotAt(x, y) {
@@ -7383,6 +7376,8 @@ cvs.addEventListener('pointerdown', ev => {
   }
   //  其它区域：点是「朝那挥一刀」，按住不放是「朝那连射」
   if (gearHit(p.x, p.y) || langHit(p.x, p.y)) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }  // 右上角齿轮/语言：纯 UI 点击
+  // 测试台小点（右下侧、举盾键上方）：iPad 没键盘也能开；没解锁就先要口令
+  if (Math.hypot(p.x - (VW - 20), p.y - (VH - 118)) < 24) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }
   if (run.phase === 'dead' || run.phase === 'win') {    // 没有键盘也要能重开：点一下画面 = Enter
     pressed.add('Enter');
     return;
@@ -7482,20 +7477,6 @@ function drawTouchControls() {
     ctx.textAlign = 'left';
   };
   for (const b of TOUCH_BTNS) pad(b.x, b.y, b.w, b.h, down(b.id), en && b.labelEn ? b.labelEn : b.label, b.fs || 13);
-  for (let i = 0; i < QUICK_N; i++) {
-    const r = quickRect(i), s = SKILLS[settings.order[i]];
-    if (!s) continue;
-    const sel = player.slot === i, cd = player.cd[settings.order[i]] <= 0;
-    ctx.fillStyle = down('quick' + i) ? 'rgba(62,124,186,.85)' : sel ? 'rgba(40,84,136,.62)' : 'rgba(10,18,30,.46)';
-    rr(r.x, r.y, r.w, r.h); ctx.fill();
-    ctx.strokeStyle = cd ? 'rgba(150,220,255,.55)' : 'rgba(255,190,120,.55)';
-    ctx.lineWidth = sel ? 2 : 1.2; rr(r.x + .5, r.y + .5, r.w - 1, r.h - 1); ctx.stroke();
-    ctx.fillStyle = '#cfe6ff'; ctx.font = '700 10px "Microsoft YaHei"'; ctx.textAlign = 'center';
-    ctx.fillText(tr(s.name), r.x + r.w / 2, r.y + 17, r.w - 6);
-    ctx.fillStyle = 'rgba(150,190,225,.75)'; ctx.font = '700 9px "Microsoft YaHei"';
-    ctx.fillText(String(i + 1), r.x + r.w / 2, r.y + 33);
-    ctx.textAlign = 'left';
-  }
   // 竖屏提示（横屏优先，但竖屏也能玩）
   if (innerHeight > innerWidth) {
     ctx.fillStyle = 'rgba(180,215,245,.55)'; ctx.font = '700 12px "Microsoft YaHei"'; ctx.textAlign = 'center';
@@ -7532,7 +7513,7 @@ function drawCheat() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   // 右下角小圆点：iPad 没键盘也能开（很淡，别人基本不会注意到）
   c.strokeStyle = 'rgba(140,190,235,.22)'; c.lineWidth = 1;
-  c.beginPath(); c.arc(VW - 20, VH - 20, 7, 0, TAU); c.stroke();
+  c.beginPath(); c.arc(VW - 20, VH - 118, 7, 0, TAU); c.stroke();
   if (!cheat.open) { c.restore(); return; }
   c.fillStyle = 'rgba(3,6,10,.66)'; c.fillRect(0, 0, VW, VH);
   c.fillStyle = 'rgba(9,14,22,.96)'; c.fillRect(CP.x, CP.y, CP.w, CP.h);
