@@ -2834,7 +2834,7 @@ function update(dt) {
   // 右下角小点：点一下就开（iPad 没键盘也能进；没解锁就先要口令）
   if (mouse.clicked && Math.hypot(mouse.x - (VW - 20), mouse.y - (VH - 118)) < 26) {
     mouse.clicked = false; keys.clear(); pressed.clear();
-    if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
+    if (!ownerNow()) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
     else cheat.open = !cheat.open;
   }
   // 测试台开着：游戏冻住，只处理面板自己的点击
@@ -7494,6 +7494,13 @@ try {
   if (window.XZOwner && XZOwner.has()) cheat.owner = true;
   if (localStorage.getItem(CHEAT_KEY) === '1') cheat.owner = true;
 } catch (e) {}
+// 懒判定：owner.js 的 IndexedDB 是异步自愈的，按 F8 的时候再问一次，避免开机那一下没认到就要重输口令
+function ownerNow() {
+  if (cheat.owner) return true;
+  try { if (window.XZOwner && XZOwner.has()) { cheat.owner = true; return true; } } catch (e) {}
+  try { if (localStorage.getItem(CHEAT_KEY) === '1') { cheat.owner = true; return true; } } catch (e) {}
+  return false;
+}
 const CP = { w: 470, h: 292, x: (VW - 470) / 2, y: (VH - 292) / 2 };
 const CHEAT_ROWS = [
   { id: 'god', label: '无敌（不掉血）', en: 'Invincible · take no damage' },
@@ -7569,7 +7576,7 @@ function cheatKey(ev) {
   if (code === 'KeyF8' || (code === 'KeyT' && !cheat.typing)) {
     ev.preventDefault(); ev.stopPropagation();
     keys.clear(); pressed.clear();
-    if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
+    if (!ownerNow()) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
     else { cheat.open = !cheat.open; cheat.typing = false; }
     return;
   }
