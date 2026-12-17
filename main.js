@@ -189,6 +189,8 @@ if (settings.fx !== 'max' && settings.fx !== 'std' && settings.fx !== 'lite') se
 if (settings.shakeLv !== 'strong' && settings.shakeLv !== 'std' && settings.shakeLv !== 'lite' && settings.shakeLv !== 'off') settings.shakeLv = 'std';
 if (!['top', 'topR', 'bot', 'botR'].includes(settings.hud)) settings.hud = 'top';
 if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'en';   // 默认英文（itch.io 版），玩家切成中文后会被 localStorage 记住
+// 站点语言优先：首页右上角那个开关切过语言的话，游戏开局就按那个语言来
+try { const xzL = localStorage.getItem('xzLang'); if (xzL === 'en' || xzL === 'zh') settings.lang = xzL; } catch (e) { }
 if (!['easy', 'std', 'hard'].includes(settings.diff)) settings.diff = 'std';
 // ── 设备操作模式：PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）───────
 // 默认自动判定：iPad / 手机 / 任何「粗指针（手指）」设备 → iPad 触控模式，否则 PC
@@ -393,7 +395,11 @@ const EN = {
 function tr(s) { return settings.lang === 'en' ? (EN[s] || s) : s; }
 function T(zh, en) { return settings.lang === 'en' ? en : zh; }
 function langLabel() { return settings.lang === 'en' ? 'EN' : '中文'; }
-function toggleLang() { settings.lang = settings.lang === 'en' ? 'zh' : 'en'; saveSettings(); syncHint(); }
+function toggleLang() {
+  settings.lang = settings.lang === 'en' ? 'zh' : 'en'; saveSettings(); syncHint();
+  // 游戏里切语言也同步回站点，回到首页就是同一种语言
+  try { localStorage.setItem('xzLang', settings.lang); } catch (e) { }
+}
 
 // ── 难度：易 / 中 / 难（中 = 原来的手感，默认）──────────────────────
 // php 角色血量倍率 · take 受伤倍率 · ehp 怪血量 · edmg 怪伤害 · ecd 怪出手间隔（越大越慢）
