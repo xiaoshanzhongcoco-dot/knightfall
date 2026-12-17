@@ -2825,7 +2825,13 @@ function shellHit(dmg, x, y, r) {
 // ── 更新 ────────────────────────────────────────────────────────
 let dustT = 0;
 function update(dt) {
-  // F8 作弊台开着：游戏冻住，只处理面板自己的点击
+  // 右下角小点：点一下就开（iPad 没键盘也能进；没解锁就先要口令）
+  if (mouse.clicked && Math.hypot(mouse.x - (VW - 20), mouse.y - (VH - 20)) < 28) {
+    mouse.clicked = false; keys.clear(); pressed.clear();
+    if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
+    else cheat.open = !cheat.open;
+  }
+  // 测试台开着：游戏冻住，只处理面板自己的点击
   if (cheat.open) {
     keys.clear(); pressed.clear();
     if (mouse.clicked) {
@@ -7515,19 +7521,22 @@ function cheatRun(i) {
   else if (r.id === 'close') cheat.open = false;
 }
 function drawCheat() {
-  if (!cheat.open) return;
   const c = ctx;
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
+  // 右下角小圆点：iPad 没键盘也能开（很淡，别人基本不会注意到）
+  c.strokeStyle = 'rgba(140,190,235,.22)'; c.lineWidth = 1;
+  c.beginPath(); c.arc(VW - 20, VH - 20, 7, 0, TAU); c.stroke();
+  if (!cheat.open) { c.restore(); return; }
   c.fillStyle = 'rgba(3,6,10,.66)'; c.fillRect(0, 0, VW, VH);
   c.fillStyle = 'rgba(9,14,22,.96)'; c.fillRect(CP.x, CP.y, CP.w, CP.h);
   c.strokeStyle = 'rgba(120,185,240,.65)'; c.lineWidth = 1.6;
   c.strokeRect(CP.x + .5, CP.y + .5, CP.w - 1, CP.h - 1);
   c.textAlign = 'left';
   c.fillStyle = '#cfe8ff'; c.font = '700 20px "Microsoft YaHei"';
-  c.fillText(T('作弊台 · CHEAT DECK', 'CHEAT DECK'), CP.x + 22, CP.y + 38);
+  c.fillText(T('测试台 · TEST DECK', 'TEST DECK'), CP.x + 22, CP.y + 38);
   c.fillStyle = 'rgba(160,195,225,.72)'; c.font = '12px "Microsoft YaHei"';
-  c.fillText(T('F8 开关 · 数字键 1–5 执行 · Esc 关', 'F8 toggles · keys 1–5 run · Esc closes'), CP.x + 22, CP.y + 60);
+  c.fillText(T('F8 / T / 右下角小点 开关 · 数字键 1–5 执行 · Esc 关', 'F8, T or the corner dot toggles · keys 1–5 run · Esc closes'), CP.x + 22, CP.y + 60);
   if (cheat.typing) {
     c.font = '14px "Microsoft YaHei"'; c.fillStyle = 'rgba(175,210,240,.9)';
     c.fillText(T('输入口令解锁（只解锁这一台设备）', 'Enter the code — it unlocks this device only'), CP.x + 22, CP.y + 100);
@@ -7566,7 +7575,7 @@ function drawCheat() {
 }
 function cheatKey(ev) {
   const code = ev.code;
-  if (code === 'KeyF8') {
+  if (code === 'KeyF8' || (code === 'KeyT' && !cheat.typing)) {
     ev.preventDefault(); ev.stopPropagation();
     keys.clear(); pressed.clear();
     if (!cheat.owner) { cheat.open = true; cheat.typing = true; cheat.buf = ''; cheat.err = 0; cheat.tip = ''; }
