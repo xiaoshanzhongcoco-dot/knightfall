@@ -7489,7 +7489,11 @@ function drawTouchControls() {
 // 第一次按 F8 要输口令；输对之后 localStorage 记住，这台设备以后 F8 直接出面板
 const CHEAT_KEY = 'xzOwnerV1', CHEAT_PIN = 'xz88kz9';
 const cheat = { owner: false, open: false, typing: false, buf: '', tip: '', err: 0, god: false, infSkill: false };
-try { if (localStorage.getItem(CHEAT_KEY) === '1') cheat.owner = true; } catch (e) {}
+try {
+  // 永久记住：owner.js 的 token（cookie 10 年 + IndexedDB + localStorage 冗余）；旧标记也认
+  if (window.XZOwner && XZOwner.has()) cheat.owner = true;
+  if (localStorage.getItem(CHEAT_KEY) === '1') cheat.owner = true;
+} catch (e) {}
 const CP = { w: 470, h: 292, x: (VW - 470) / 2, y: (VH - 292) / 2 };
 const CHEAT_ROWS = [
   { id: 'god', label: '无敌（不掉血）', en: 'Invincible · take no damage' },
@@ -7578,6 +7582,7 @@ function cheatKey(ev) {
     if (code === 'Enter' || code === 'NumpadEnter') {
       if (cheat.buf.trim().toLowerCase() === CHEAT_PIN) {
         cheat.owner = true; cheat.typing = false; cheat.buf = ''; cheat.err = 0; cheat.tip = '';
+        try { if (window.XZOwner) XZOwner.set(); } catch (e) {}
         try { localStorage.setItem(CHEAT_KEY, '1'); } catch (e) {}
         cheat.tip = T('解锁成功 · 这台设备以后都能作弊', 'Unlocked · this device now remembers you');
       } else { cheat.err = 1; cheat.buf = ''; cheat.tip = T('口令不对，再试一次', 'Wrong code — try again'); }
